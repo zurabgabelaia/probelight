@@ -54,11 +54,10 @@ A small script runs in the background on every tool call. It uses no tokens and 
 
 Questions and bugs: open an issue in this repository. What changed in each version: [CHANGELOG.md](CHANGELOG.md).
 
-## How it was made
+## Author's note
 
-I'm Zurab, the author of Probelight. I came up with it, directed how it looks and works, and built it with
-[Claude Code](https://claude.com/claude-code), which wrote most of the code. Claude is the tool; the decisions are mine, and so is the
-responsibility for what ships.
+The ideas, decisions and direction behind Probelight are mine. I built it with [Claude Code](https://claude.com/claude-code), which wrote
+most of the code.
 
 ## License
 
