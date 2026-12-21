@@ -6,6 +6,10 @@ The folders you choose are the spiral arms, projects follow each other along the
 file = bigger star, recently changed = brighter). Each Claude chat is a probe that flies to the files it reads (white)
 and edits (red), with a trail behind it. Subagents get their own probe. Test runs flash green or red.
 
+![Probelight in action: probes fly between files, a project lights up, tests pass, and the camera passes the black hole](docs/demo.gif)
+
+*A demo with made-up projects and files.*
+
 Made by [Zurab Gabelaia](https://github.com/zurabgabelaia). An independent project for Claude Code, not made or endorsed by Anthropic.
 
 ## Install
