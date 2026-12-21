@@ -1,0 +1,18 @@
+{
+  "name": "probelight",
+  "version": "0.1.0",
+  "description": "Watch Claude Code work, live, as a 3D galaxy: folders are arms, files are stars, and every chat is a probe flying between them. Runs only on your computer.",
+  "author": {
+    "name": "Zurab Gabelaia",
+    "url": "https://github.com/zurabgabelaia"
+  },
+  "license": "Apache-2.0",
+  "keywords": [
+    "visualization",
+    "live",
+    "3d",
+    "activity"
+  ],
+  "homepage": "https://github.com/zurabgabelaia/probelight",
+  "repository": "https://github.com/zurabgabelaia/probelight"
+}

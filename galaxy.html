@@ -1,0 +1,1061 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Probelight</title>
+<style>
+  :root { --ink: rgba(236, 236, 240, 0.86); --dim: rgba(220, 220, 230, 0.42); --red: #ff3347; --pass: #78ffaa; --line: rgba(255, 255, 255, 0.16); }
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  body { font: 400 10.5px/1.45 ui-monospace, "SF Mono", Menlo, monospace; color: var(--ink); letter-spacing: 0.06em; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; }
+  canvas.dragging { cursor: grabbing; }
+  #flash { position: fixed; inset: 0; pointer-events: none; opacity: 0; box-shadow: inset 0 0 200px 30px var(--flash, #fff); }
+  .hud { position: fixed; }
+  .caps { text-transform: uppercase; }
+  #title { top: 20px; left: 26px; pointer-events: none; }
+  #by { display: inline-block; margin-top: 7px; color: var(--dim); font-size: 9.5px; letter-spacing: 0.22em; text-decoration: none; pointer-events: auto; }
+  #by:hover { color: #fff; }
+  #title h1 { margin: 0; font: italic 400 30px/1 "Didot", "Bodoni 72", "Iowan Old Style", Georgia, serif; letter-spacing: 0.01em; color: #fff;
+              text-shadow: 0 0 18px rgba(255,255,255,.25); }
+  #title div { margin-top: 8px; color: var(--dim); font-size: 9.5px; letter-spacing: 0.22em; }
+  #search { top: 22px; left: 50%; transform: translateX(-50%); width: min(340px, 34vw); }
+  #search input { width: 100%; box-sizing: border-box; background: rgba(0,0,0,.55); border: 1px solid var(--line); color: var(--ink);
+                  font: inherit; letter-spacing: 0.08em; padding: 7px 10px; outline: none; }
+  #search input:focus { border-color: color-mix(in srgb, var(--red) 60%, transparent); }
+  #search small { display: block; margin-top: 4px; color: var(--dim); min-height: 12px; }
+  #qlist { display: none; margin-top: 4px; border: 1px solid var(--line); background: rgba(0,0,0,.95); max-height: calc(100vh - 150px); overflow-y: auto; }
+  #qlist.open { display: block; }
+  #qlist h3 { margin: 0; font: inherit; font-size: 9px; letter-spacing: 0.24em; color: var(--dim); padding: 7px 10px 2px; }
+  #qlist .hit { padding: 4px 10px; cursor: pointer; }
+  #qlist .hit.on { background: color-mix(in srgb, var(--red) 14%, transparent); box-shadow: inset 2px 0 0 var(--red); }
+  #qlist .hit div { display: flex; justify-content: space-between; gap: 10px; }
+  #qlist .hit div span, #qlist .hit p { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #qlist .hit i { font-style: normal; flex: none; }
+  #qlist .hit i, #qlist .hit p, #qlist .more { color: var(--dim); font-size: 9.5px; }
+  #qlist .hit mark { background: none; color: var(--red); }
+  #qlist .more { padding: 5px 10px 7px; }
+  #right { top: 20px; right: 22px; width: 250px; }
+  #clock { text-align: right; letter-spacing: 0.2em; }
+  #clock i { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--red); margin-right: 8px; vertical-align: 1px;
+             box-shadow: 0 0 8px var(--red); animation: beat 2s ease-in-out infinite; }
+  @keyframes beat { 50% { opacity: .25; } }
+  .panel { margin-top: 14px; border: 1px solid var(--line); background: rgba(0,0,0,.5); backdrop-filter: blur(4px); }
+  .panel h2 { margin: 0; font: inherit; font-size: 9.5px; letter-spacing: 0.24em; padding: 7px 10px; border-bottom: 1px solid var(--line);
+              display: flex; justify-content: space-between; color: var(--dim); }
+  .agent { padding: 8px 10px; border-bottom: 1px solid rgba(255,255,255,.06); cursor: pointer; }
+  .agent:last-child { border-bottom: 0; }
+  .agent:hover { background: rgba(255,255,255,.04); }
+  .agent.locked { background: color-mix(in srgb, var(--red) 10%, transparent); box-shadow: inset 2px 0 0 var(--red); }
+  .agent .top { display: flex; align-items: center; gap: 8px; }
+  .agent .dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+  .agent .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .agent .sub { color: var(--dim); margin: 3px 0 0 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .agent.idle { opacity: .45; }
+  button { font: inherit; letter-spacing: 0.16em; color: var(--ink); background: transparent; border: 1px solid var(--line); padding: 2px 7px; cursor: pointer; }
+  button:hover, button.on { border-color: var(--red); color: #fff; background: color-mix(in srgb, var(--red) 18%, transparent); }
+  #btns { display: flex; gap: 6px; margin-top: 10px; }
+  #lockBtn { flex: 1; padding: 7px; letter-spacing: 0.26em; }
+  #setBtn { padding: 7px 10px; letter-spacing: 0.2em; }
+  #settings { top: 92px; left: 26px; width: 250px; margin: 0; display: none; max-height: calc(100vh - 220px); overflow-y: auto; }
+  #settings.open { display: block; }
+  #settings .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 5px 10px; }
+  #settings .row span { color: var(--dim); }
+  #settings .row output { color: var(--ink); min-width: 32px; text-align: right; }
+  #settings input[type=color] { width: 34px; height: 18px; padding: 0; border: 1px solid var(--line); background: none; cursor: pointer; }
+  #settings input[type=range] { flex: 1; max-width: 110px; accent-color: var(--red); }
+  #settings input[type=checkbox] { accent-color: var(--red); }
+  #settings .sep { border-top: 1px solid rgba(255,255,255,.06); margin: 4px 0; }
+  #settings .presets { display: flex; flex-wrap: wrap; gap: 5px; padding: 8px 10px 4px; }
+  #settings .presets button { padding: 2px 6px; font-size: 9px; }
+  #settings .foot { display: flex; justify-content: space-between; padding: 6px 10px 9px; color: var(--dim); }
+  #legend { padding: 8px 10px; color: var(--dim); line-height: 1.9; }
+  #legend em { display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 8px; vertical-align: 0; }
+  #log { left: 26px; bottom: 44px; pointer-events: none; }
+  #log div { white-space: nowrap; }
+  #log b { font-weight: 400; display: inline-block; width: 44px; }
+  #hints { left: 0; right: 0; bottom: 16px; text-align: center; color: var(--dim); font-size: 9px; letter-spacing: 0.3em; pointer-events: none; }
+  #hints b { color: var(--ink); font-weight: 400; }
+  #tip { position: fixed; pointer-events: none; opacity: 0; transition: opacity .15s; padding: 7px 10px; border: 1px solid var(--line);
+         background: rgba(0,0,0,.72); white-space: nowrap; }
+  #file { right: 26px; bottom: 44px; width: 300px; display: none; margin: 0; }
+  #file.open { display: block; }
+  #file .body { padding: 6px 12px 10px; }
+  #file .body b { font-weight: 400; color: #fff; word-break: break-all; }
+  #file .body span, #file .body small { color: var(--dim); }
+  #file .acts { display: flex; gap: 6px; padding: 4px 12px 8px; }
+  #file .acts button { flex: 1; padding: 5px 4px; font-size: 9px; letter-spacing: 0.14em; }
+  #file .hist { padding: 0 12px 10px; max-height: 150px; overflow-y: auto; }
+  #file .hist div { display: flex; justify-content: space-between; gap: 8px; color: var(--dim); }
+  #file .hist div i { font-style: normal; color: var(--ink); }
+  #file .hist div i.e { color: var(--red); }
+  #tip b { font-weight: 400; color: #fff; }
+  #tip span { color: var(--dim); }
+</style>
+</head>
+<body>
+<canvas id="sky"></canvas>
+<div id="flash"></div>
+<div class="hud" id="title"><h1>Probelight</h1><div class="caps" id="stats"></div><a class="caps" id="by" href="https://github.com/zurabgabelaia" target="_blank" rel="noopener noreferrer">by Zurab Gabelaia</a></div>
+<div class="hud" id="search"><input id="q" placeholder="Search files  /" autocomplete="off" spellcheck="false"><small class="caps" id="qinfo"></small><div id="qlist"></div></div>
+<div class="hud" id="right">
+  <div class="caps" id="clock"><i></i><span id="clockText"></span></div>
+  <div id="btns"><button class="caps" id="lockBtn">◎ Lock on agent</button><button class="caps" id="setBtn" title="Settings (S)">⚙</button></div>
+  <div class="panel"><h2 class="caps"><span>Agents</span><span id="agentCount"></span></h2><div id="agents"></div></div>
+  <div class="panel"><h2 class="caps"><span>Signals</span></h2><div id="legend" class="caps"></div></div>
+</div>
+<div class="hud panel" id="settings"><h2 class="caps"><span>Settings</span><span id="setClose" style="cursor:pointer">✕</span></h2><div id="setBody"></div></div>
+<div class="hud panel" id="file"><h2 class="caps"><span>File</span><span id="fileClose" style="cursor:pointer">✕</span></h2>
+  <div class="body" id="fileBody"></div>
+  <div class="acts caps"><button id="fOpen">Open</button><button id="fReveal">Finder</button><button id="fCopy">Copy path</button></div>
+  <div class="hist caps" id="fileHist"></div></div>
+<div class="hud caps" id="log"></div>
+<div class="hud caps" id="hints"><b>drag</b> orbit · <b>right-drag</b> pan · <b>wheel</b> zoom · <b>hover</b> web · <b>click</b> file · <b>l</b> lock · <b>tab</b> agent · <b>/</b> find · <b>s</b> settings · <b>0</b> all</div>
+<div id="tip"></div>
+<script src="galaxy-data.js"></script>
+<script>
+"use strict";
+// ═════════════════════════ helpers ═════════════════════════
+const TAU = Math.PI * 2;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const easeInOut = t => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+function hash(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function gauss(r) { return Math.sqrt(-2 * Math.log(r() + 1e-9)) * Math.cos(TAU * r()); }
+const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const nowS = () => performance.now() / 1000;
+
+// ═════════════════════════ palette: white stars, red activity ═════════════════════════
+const RED = [255, 51, 71], WHITE = [255, 255, 255], PASS = [120, 255, 170], STAR = [255, 255, 255], SKY = [28, 22, 34];
+const AGENT_COLORS = [RED, [255, 255, 255], [255, 140, 110], [255, 90, 170], [190, 210, 255], [255, 200, 120]];
+const KINDS = { // a faint tint only, so the sky stays white
+  py:   { c: [255, 236, 205], label: "python",   ext: ["py"] },
+  xml:  { c: [215, 232, 255], label: "views",    ext: ["xml"] },
+  js:   { c: [235, 220, 255], label: "js / ts",  ext: ["js", "ts", "tsx", "jsx", "mjs"] },
+  doc:  { c: [255, 255, 255], label: "notes",    ext: ["md", "txt", "rst"] },
+  data: { c: [215, 255, 235], label: "data",     ext: ["csv", "json", "xlsx", "xls", "po", "pot", "yml", "yaml"] },
+  other:{ c: [225, 225, 235], label: "other",    ext: [] },
+};
+// ═════════════════════════ settings (saved in this browser) ═════════════════════════
+const DEFAULTS = { activity: "#ff3347", stars: "#ffffff", pass: "#78ffaa", sky: "#1c1622",
+                   starSize: 1, glow: 1, dust: 1, trail: 40, spin: 1, hole: true, clouds: true, labels: true, recent: true };
+const S = { ...DEFAULTS };
+try { Object.assign(S, JSON.parse(localStorage.getItem("galaxy-settings") || "{}")); } catch (e) {}
+const hexToRgb = h => [1, 3, 5].map(i => parseInt(String(h).slice(i, i + 2), 16) || 0);
+const css = c => `rgb(${c[0]},${c[1]},${c[2]})`;
+const lighten = (c, t) => c.map(v => Math.round(v + (255 - v) * t));
+const EXT_KIND = {}; for (const [k, v] of Object.entries(KINDS)) for (const e of v.ext) EXT_KIND[e] = k;
+const kindOf = p => EXT_KIND[(p.split(".").pop() || "").toLowerCase()] || "other";
+
+// ═════════════════════════ build the galaxy (layout on the disc, then lift into 3D) ═════════════════════════
+const G = window.GALAXY || { roots: {}, files: [] };
+// each file is [path, bytes, modified unix seconds] (older scans: just the path)
+const META = new Map();
+G.files = G.files.map(f => { if (typeof f === "string") return f; META.set(f[0], { bytes: f[1], mtime: f[2] }); return f[0]; });
+const NOW_UNIX = Date.now() / 1000;
+// star size from file size, log scale: ~30 B tiny … ~10 MB big (10× the bytes = one step bigger)
+const sizeFromBytes = b => 0.55 + 2.6 * clamp((Math.log10(b + 1) - 1.5) / 5.5, 0, 1);
+// recency 1 = changed just now, fades over a few weeks, 0 = old or unknown
+const recencyOf = mtime => mtime ? Math.exp(-Math.max(0, NOW_UNIX - mtime) / 86400 / 21) : 0;
+const fmtBytes = b => b < 1024 ? `${b} B` : b < 1048576 ? `${(b / 1024).toFixed(1)} KB` : `${(b / 1048576).toFixed(1)} MB`;
+const fmtAgo = t => { const d = (NOW_UNIX - t) / 86400; return d < 1 / 24 ? "just now" : d < 1 ? `${Math.round(d * 24)} h ago` : d < 60 ? `${Math.round(d)} days ago` : `${Math.round(d / 30)} months ago`; };
+const stars = [], starByPath = new Map(), groups = new Map();
+const projects = [], nebulae = [], arms = [];
+// Every root folder is one spiral arm. Its projects follow each other along the arm (biggest nearest the centre),
+// a project's folders are knots along its stretch, and a folder's files are the stars of that knot.
+const ARM_IN = 430, ARM_OUT = 1350, ARM_TAN = 0.32; // where arms begin and end; how tightly they wind
+const ARM_SIN = ARM_TAN / Math.hypot(1, ARM_TAN), ARM_COS = 1 / Math.hypot(1, ARM_TAN), ARM_LEN = (ARM_OUT - ARM_IN) / ARM_SIN;
+const armAngle = (start, d) => start + Math.log(d / ARM_IN) / ARM_TAN;
+function armPos(start, along, across) { // along the arm in world units, across = sideways from its middle line
+  const d = Math.max(60, ARM_IN + along * ARM_SIN), th = armAngle(start, d), c = Math.cos(th), s = Math.sin(th);
+  return { x: c * d + across * (c * ARM_COS + s * ARM_SIN), z: s * d + across * (s * ARM_COS - c * ARM_SIN) };
+}
+
+(function build() {
+  const tree = new Map();
+  for (const path of G.files) {
+    const parts = path.split("/"); const arm = parts[0]; const project = parts.length > 2 ? parts[1] : "·";
+    if (!tree.has(arm)) tree.set(arm, new Map());
+    const pm = tree.get(arm); if (!pm.has(project)) pm.set(project, []); pm.get(project).push(path);
+  }
+  let ai = 0;
+  for (const [armName, pm] of tree) {
+    const start = ai * TAU / tree.size + 0.4;
+    const arm = { name: armName, start, end: 0 }; arms.push(arm);
+    const list = [...pm.entries()].sort((a, b) => b[1].length - a[1].length);
+    const share = n => Math.sqrt(n) + 3, total = list.reduce((sum, e) => sum + share(e[1].length), 0);
+    let at = 0;
+    list.forEach(([pname, files]) => {
+      const len = ARM_LEN * share(files.length) / total, mid = at + len / 2, pr = rng(hash(pname)); at += len; arm.end = ARM_OUT;
+      // the files stop well before the end of the stretch, so there is a clear gap to the next project;
+      // small projects stay together in the middle instead of being smeared along it
+      const reach = Math.min(len * 0.45 - 30, 26 * Math.sqrt(files.length) + 20), R = 24 + 2.5 * Math.sqrt(files.length), half = 45 + 0.055 * (ARM_IN + mid * ARM_SIN);
+      const proj = { name: pname === "·" ? armName : pname, key: pname === "·" ? armName : `${armName}/${pname}`, arm, n: files.length, r: R, mid, a0: mid - reach - 25, a1: mid + reach + 25, half, // its territory: from a0 to a1 along the arm, half = half its width
+                     ...armPos(start, mid, 0), y: gauss(pr) * 8, isRoot: pname === "·", nebs: [] };
+      projects.push(proj); groups.set(proj.key, proj);
+      const prefixOf = p => p.split("/").slice(pname === "·" ? 1 : 2, -1);
+      const counts = new Map();
+      for (const f of files) { const ds = prefixOf(f); for (let k = 1; k <= ds.length; k++) { const key = ds.slice(0, k).join("/"); counts.set(key, (counts.get(key) || 0) + 1); } }
+      const byNeb = new Map();
+      for (const f of files) { const ds = prefixOf(f); let k = Math.min(1, ds.length); while (k < ds.length && counts.get(ds.slice(0, k).join("/")) > 150) k++;
+        const nk = ds.slice(0, k).join("/"); if (!byNeb.has(nk)) byNeb.set(nk, []); byNeb.get(nk).push(f); }
+      const nebs = [...byNeb.entries()].sort((a, b) => b[1].length - a[1].length);
+      // knots start spread along the stretch, then push each other apart so folders do not run together
+      const kr = rng(hash(proj.key)), knots = nebs.map(([, nf], j) => ({ r: 7 + 2.6 * Math.sqrt(nf.length), v: clamp(gauss(kr), -1.5, 1.5) * half * 0.6,
+        u: nebs.length === 1 ? 0 : (((j * 0.618034 + 0.5) % 1) * 2 - 1) * reach }));
+      for (let pass = 0; pass < 80; pass++) {
+        for (let i = 0; i < knots.length; i++) for (let k = i + 1; k < knots.length; k++) { const a = knots[i], b = knots[k];
+          const du = b.u - a.u, dv = b.v - a.v, dd = Math.hypot(du, dv) || 0.01, push = ((a.r + b.r) * 1.1 - dd) / 2; if (push <= 0) continue;
+          a.u -= du / dd * push; a.v -= dv / dd * push; b.u += du / dd * push; b.v += dv / dd * push; }
+        for (const k of knots) { k.u = clamp(k.u, -reach, reach); k.v = clamp(k.v, -half, half); } }
+      nebs.forEach(([nk, nfiles], j) => {
+        const jr = rng(hash(proj.key + nk)); const nr = 7 + 2.6 * Math.sqrt(nfiles.length);
+        const np = armPos(start, mid + knots[j].u, knots[j].v);
+        const neb = { name: nk ? nk.split("/").pop() : proj.name, key: nk ? `${proj.key}/${nk}` : proj.key + "/", proj, r: nr, n: nfiles.length, stars: [],
+                      x: np.x, z: np.z, y: proj.y + gauss(jr) * 10 };
+        const nth = Math.atan2(np.z, np.x), tx = Math.cos(nth) * ARM_SIN - Math.sin(nth) * ARM_COS, tz = Math.sin(nth) * ARM_SIN + Math.cos(nth) * ARM_COS; // direction of the arm here
+        nebulae.push(neb); proj.nebs.push(neb); if (nk) groups.set(neb.key, neb);
+        for (const f of nfiles) {
+          const r = rng(hash(f)), m = META.get(f);
+          const al = gauss(r) * nr * 0.6, ac = gauss(r) * nr * 0.42; // stretched along the arm
+          const s = { path: f, name: f.split("/").pop(), neb, kind: kindOf(f), bytes: m ? m.bytes : null, mtime: m ? m.mtime : 0, fresh: recencyOf(m && m.mtime),
+                      x: neb.x + tx * al + tz * ac, y: neb.y + gauss(r) * nr * 0.28, z: neb.z + tz * al - tx * ac,
+                      size: m ? sizeFromBytes(m.bytes) * (0.92 + r() * 0.16) : 0.8 + r() * 1.3, phase: r() * TAU, speed: 0.5 + r() * 1.6,
+                      touch: 0, touchColor: null, flare: 0, match: false, sx: 0, sy: 0, ss: 0, vis: false };
+          stars.push(s); starByPath.set(f, s); neb.stars.push(s);
+        }
+      });
+    });
+    ai++;
+  }
+})();
+const RMAX = ARM_OUT;
+const bySize = [...projects].sort((a, b) => b.n - a.n);
+
+
+// ── relations (names only): same name elsewhere, same module family ──
+const byName = new Map(); for (const s of stars) { if (!byName.has(s.name)) byName.set(s.name, []); byName.get(s.name).push(s); }
+const familyOf = name => name.split(/[_\-.]/).filter(Boolean).slice(0, 2).join("_");
+const families = new Map(); for (const p of projects) { if (p.isRoot) continue; const f = familyOf(p.name); if (!families.has(f)) families.set(f, []); families.get(f).push(p); }
+const coTouch = new Map(); // path -> Set(path) touched in the same task
+function relate(a, b) { if (a === b) return; for (const [x, y] of [[a, b], [b, a]]) { if (!coTouch.has(x.path)) coTouch.set(x.path, new Set()); coTouch.get(x.path).add(y.path); } }
+
+// ═════════════════════════ decorative particles (not files) ═════════════════════════
+const DUST_N = 17000;
+const dust = { x: new Float32Array(DUST_N), y: new Float32Array(DUST_N), z: new Float32Array(DUST_N), s: new Float32Array(DUST_N), b: new Uint8Array(DUST_N) };
+const DUST_COLORS = ["rgba(255,255,255,0.75)", "rgba(240,240,255,0.42)", "rgba(255,236,215,0.38)", "rgba(210,210,230,0.2)", "rgba(255,90,100,0.42)", "rgba(255,255,255,0.95)"];
+(function makeDust() {
+  const r = rng(42);
+  for (let i = 0; i < DUST_N; i++) {
+    let x, y, z, s = 1, b = 3; const roll = r();
+    if (roll < 0.66) { // spiral arms, thinning outward and streaming in toward the centre
+      const minor = r() < 0.18, a = arms[i % arms.length] || { start: 0 }, start = a.start + (minor ? Math.PI / arms.length : 0);
+      const along = (Math.pow(r(), 0.85) * 1.22 - 0.16) * ARM_LEN, d = ARM_IN + along * ARM_SIN, p = armPos(start, along, gauss(r) * (12 + d * 0.062));
+      x = p.x; z = p.z; y = gauss(r) * (5 + 16 * Math.exp(-d / 500));
+      b = r() < 0.12 ? 0 : r() < 0.45 ? 1 : r() < 0.6 ? 2 : 3; if (r() < 0.025) b = 4; s = r() < 0.06 ? 1.8 : 1;
+    } else if (roll < 0.82) { // thin disc between the arms
+      const d = 260 + -Math.log(1 - r() * 0.95) * RMAX * 0.33, th = r() * TAU;
+      x = Math.cos(th) * d; z = Math.sin(th) * d; y = gauss(r) * (5 + 20 * Math.exp(-d / 400)); b = 3;
+    } else if (roll < 0.965) { // bulge around the black hole
+      const d = 200 + Math.abs(gauss(r)) * 170, th = r() * TAU;
+      x = Math.cos(th) * d; z = Math.sin(th) * d; y = gauss(r) * 34 * Math.exp(-(d - 200) / 260); b = r() < 0.5 ? 2 : 1; s = r() < 0.1 ? 1.6 : 1;
+    } else { // a few small star clumps along the arms
+      const clump = Math.floor(r() * 40), cr = rng(clump * 7919 + 1), a = arms[clump % arms.length] || { start: 0 };
+      const along = cr() * 1.05 * ARM_LEN, p = armPos(a.start, along, gauss(cr) * (20 + (ARM_IN + along * ARM_SIN) * 0.05));
+      x = p.x + gauss(r) * 8; z = p.z + gauss(r) * 8; y = gauss(cr) * 8 + gauss(r) * 4; b = r() < 0.4 ? 5 : 0; s = r() < 0.3 ? 1.8 : 1.2;
+    }
+    dust.x[i] = x; dust.y[i] = y; dust.z[i] = z; dust.s[i] = s; dust.b[i] = b;
+  }
+})();
+// ═════════════════════════ sprites ═════════════════════════
+function sprite(c, size = 64, core = 0.08) {
+  const cv = document.createElement("canvas"); cv.width = cv.height = size; const g = cv.getContext("2d"), m = size / 2;
+  const gr = g.createRadialGradient(m, m, 0, m, m, m);
+  gr.addColorStop(0, "rgba(255,255,255,1)"); gr.addColorStop(core, rgba(c, 0.95)); gr.addColorStop(0.22, rgba(c, 0.3)); gr.addColorStop(0.5, rgba(c, 0.07)); gr.addColorStop(1, rgba(c, 0));
+  g.fillStyle = gr; g.fillRect(0, 0, size, size); return cv;
+}
+const SPR = {}; let SPR_RED = null;
+function applyColors() { // copy setting colours into the shared colour arrays (in place, so everything using them follows)
+  for (const [arr, key] of [[RED, "activity"], [PASS, "pass"], [STAR, "stars"], [SKY, "sky"]]) arr.splice(0, 3, ...hexToRgb(S[key]));
+  for (const [k, v] of Object.entries(KINDS)) SPR[k] = sprite(v.c.map((c, i) => Math.round(c * STAR[i] / 255)));
+  SPR_RED = sprite(RED, 64, 0.12); sprCache.clear();
+  if (typeof document !== "undefined" && document.documentElement && document.documentElement.style)
+    for (const [n, c] of [["--red", RED], ["--pass", PASS]]) document.documentElement.style.setProperty(n, css(c));
+}
+const sprCache = new Map(); applyColors(); const spriteFor = c => { const k = c.join(); if (!sprCache.has(k)) sprCache.set(k, sprite(c, 128, 0.1)); return sprCache.get(k); };
+
+// ═════════════════════════ canvas + camera (orbit, perspective) ═════════════════════════
+const cv = document.getElementById("sky"), ctx = cv.getContext("2d");
+let W = 0, H = 0, DPR = 1, bgStars = [];
+let maxDPR = 2, dustStep = 1;  // lowered automatically if frames get slow
+function resize() { DPR = Math.min(maxDPR, devicePixelRatio || 1); W = innerWidth; H = innerHeight; cv.width = W * DPR; cv.height = H * DPR;
+  const r = rng(3); bgStars = Array.from({ length: Math.round(W * H / 1800) }, () => ({ x: r(), y: r(), a: 0.1 + r() * 0.5, s: r() < 0.05 ? 1.6 : 0.9, p: r() * TAU })); }
+const overview = () => ({ tx: 0, ty: 0, tz: 0, dist: RMAX * 2, pitch: 0.4 });
+const cam = { yaw: 0.6, pitch: 0.4, dist: RMAX * 2, tx: 0, ty: 0, tz: 0 };
+const goal = { ...cam };
+let spin = true, lockId = null, selectedId = null;
+const E = { x: 0, y: 0, z: 0, fx: 0, fy: 0, fz: 0, rx: 0, rz: 0, ux: 0, uy: 0, uz: 0, f: 1 };
+function setupCamera() {
+  const cp = Math.cos(cam.pitch);
+  E.x = cam.tx + cam.dist * cp * Math.sin(cam.yaw); E.y = cam.ty + cam.dist * Math.sin(cam.pitch); E.z = cam.tz + cam.dist * cp * Math.cos(cam.yaw);
+  let fx = cam.tx - E.x, fy = cam.ty - E.y, fz = cam.tz - E.z; const fl = Math.hypot(fx, fy, fz); fx /= fl; fy /= fl; fz /= fl;
+  let rx = -fz, rz = fx; const rl = Math.hypot(rx, rz); rx /= rl; rz /= rl;   // right = forward × up
+  const ux = -rz * fy, uy = rz * fx - rx * fz, uz = rx * fy;                  // up = right × forward
+  Object.assign(E, { fx, fy, fz, rx, rz, ux, uy, uz, f: H * 1.05 });
+}
+const P = { x: 0, y: 0, s: 0, d: 0 };
+function project(x, y, z) {
+  const dx = x - E.x, dy = y - E.y, dz = z - E.z; const d = dx * E.fx + dy * E.fy + dz * E.fz; if (d < 15) return false;
+  const s = E.f / d; P.x = W / 2 + (dx * E.rx + dz * E.rz) * s; P.y = H / 2 - (dx * E.ux + dy * E.uy + dz * E.uz) * s; P.s = s; P.d = d; return true;
+}
+
+// ═════════════════════════ shaders (WebGL, drawn into a small buffer and copied to the sky once per frame) ═════════════════════════
+const GLSL = `precision highp float;
+uniform vec2 uSize; uniform vec3 uEye, uRight, uUp; uniform float uT;
+float hash(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
+float noise(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(hash(i), hash(i + vec3(1,0,0)), f.x), mix(hash(i + vec3(0,1,0)), hash(i + vec3(1,1,0)), f.x), f.y),
+             mix(mix(hash(i + vec3(0,0,1)), hash(i + vec3(1,0,1)), f.x), mix(hash(i + vec3(0,1,1)), hash(i + vec3(1,1,1)), f.x), f.y), f.z); }
+`;
+function makeShader(frag, bw, bh, onRestore, vert = "attribute vec2 a; void main() { gl_Position = vec4(a, 0.0, 1.0); }") {
+  const c = document.createElement("canvas"); c.width = bw; c.height = bh;
+  const gl = c.getContext("webgl", { alpha: true, premultipliedAlpha: true, antialias: false }); if (!gl || !gl.createShader) return null;
+  const prog = gl.createProgram();
+  for (const [type, src] of [[gl.VERTEX_SHADER, vert], [gl.FRAGMENT_SHADER, GLSL + frag]]) {
+    const sh = gl.createShader(type); if (!sh) return null; gl.shaderSource(sh, src); gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) { console.warn("galaxy: shader", gl.getShaderInfoLog(sh)); return null; }
+    gl.attachShader(prog, sh); }
+  gl.linkProgram(prog); if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) { console.warn("galaxy: shader", gl.getProgramInfoLog(prog)); return null; }
+  gl.useProgram(prog); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  const at = gl.getAttribLocation(prog, "a"); gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at, 2, gl.FLOAT, false, 0, 0);
+  const u = new Proxy({}, { get: (o, n) => n in o ? o[n] : (o[n] = gl.getUniformLocation(prog, n)) });
+  const sh = { c, gl, u, lost: false };
+  c.addEventListener("webglcontextlost", e => { e.preventDefault(); sh.lost = true; }); c.addEventListener("webglcontextrestored", onRestore);
+  return sh;
+}
+const tryShader = (...a) => { try { return makeShader(...a); } catch (e) { console.warn("galaxy: no shader", e); return null; } };
+function runShader({ gl, u }, w, h, now) {
+  gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.uniform2f(u.uSize, w, h); gl.uniform3f(u.uRight, E.rx, 0, E.rz); gl.uniform3f(u.uUp, E.ux, E.uy, E.uz); gl.uniform1f(u.uT, now % 1200);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+}
+
+// ═════════════════════════ the glowing gas of the galaxy: one continuous spiral that follows the arms ═════════════════════════
+const HAZE_W = 720, HAZE_H = 720;
+const HAZE_FRAG = `uniform vec3 uFwd, uStar, uTint; uniform vec2 uView; uniform float uArms;
+uniform vec4 uFocus; // the project in focus: arm start, from, to, and how far the highlight has faded in (0 = none)
+float fbm(vec3 p) { return noise(p) * 0.55 + noise(p * 2.1 + 9.0) * 0.29 + noise(p * 4.3 + 23.0) * 0.16; }
+vec4 gas(vec3 q) { // colour + amount at a point of the disc
+  float r = length(q.xz), lr = log(r / ${ARM_IN}.0), th = atan(q.z, q.x);
+  float phi = uArms * (th - lr / ${ARM_TAN} - 0.4);               // 0 on an arm's middle line
+  float ca = th - lr / ${ARM_TAN};
+  float fil = fbm(vec3(cos(ca) * 2.6 + 30.0, sin(ca) * 2.6 + 30.0, lr * 2.2 + q.y * 0.004)); // threads running along the arms
+  float puff = fbm(vec3(q.x * 0.0052 + 60.0, q.z * 0.0052 + 60.0, q.y * 0.008 + 5.0));
+  float wob = (puff - 0.5) * 1.5, major = pow(0.5 + 0.5 * cos(phi + wob), 2.6), minor = pow(0.5 - 0.5 * cos(phi + wob), 5.0);
+  float lane = pow(0.5 + 0.5 * cos(phi + 0.95 + wob), 9.0) * smoothstep(0.35, 0.65, fil); // dark dust on the inner side of each arm
+  float reach = smoothstep(120.0, 420.0, r) * (1.0 - smoothstep(${(ARM_OUT * 0.72).toFixed(1)}, ${(ARM_OUT * 1.22).toFixed(1)}, r)) * (0.45 + 0.9 * exp(-r / 750.0));
+  float fine = fbm(vec3(q.x * 0.017 + 11.0, q.z * 0.017 + 47.0, q.y * 0.02)); // small billows
+  float tex = smoothstep(0.25, 0.85, fil * 0.5 + puff * 0.3 + fine * 0.3);
+  float arm = (major * (0.25 + 1.6 * tex) + minor * 0.4 * tex + 0.07) * (1.0 - 0.7 * lane) * reach;
+  float core = 1.1 * exp(-r * r / (330.0 * 330.0)) * (0.65 + 0.7 * fil);  // warm glow the arms and the black hole share
+  float thick = 16.0 + 34.0 * exp(-r / 330.0); float flat_ = exp(-q.y * q.y / (thick * thick)) / thick;
+  float knot = pow(major, 2.0) * smoothstep(0.55, 0.85, puff * 0.6 + fil * 0.45) * reach;
+  if (uFocus.w > 0.001) { // soft light on the project in focus, dimmer everywhere else; very gradual, so it never shows an edge
+    float off = mod(ca - uFocus.x + 3.14159, 6.28318) - 3.14159, al = (r - ${ARM_IN}.0) / ${ARM_SIN.toFixed(5)} + r * off * ${ARM_COS.toFixed(5)}; // measured along the arm
+    float past = max(0.0, max(uFocus.y + 40.0 - al, al - uFocus.z + 40.0)) / 170.0;
+    float light = exp(-past * past - off * off * 3.2);
+    arm *= mix(1.0, 0.4 + 1.1 * light, uFocus.w); knot *= mix(1.0, light, uFocus.w); core *= mix(1.0, 0.6, uFocus.w); }
+  vec3 c = uStar * vec3(0.80, 0.86, 1.0) * arm + uStar * vec3(1.0, 0.86, 0.74) * core + uTint * knot * 0.3;
+  return vec4(c * flat_, 1.0);
+}
+void main() {
+  vec2 p = (gl_FragCoord.xy / uSize * 2.0 - 1.0) * uView; vec3 d = normalize(uFwd + uRight * p.x + uUp * p.y);
+  float H = 80.0, a = (-H - uEye.y) / d.y, b = (H - uEye.y) / d.y, t0 = max(0.0, min(a, b)), t1 = max(a, b);
+  float bb = dot(uEye.xz, d.xz), aa = dot(d.xz, d.xz), cc = dot(uEye.xz, uEye.xz) - ${((ARM_OUT * 1.22) ** 2).toFixed(1)}, disc = bb * bb - aa * cc;
+  if (disc <= 0.0) { gl_FragColor = vec4(0.0); return; }
+  t0 = max(t0, (-bb - sqrt(disc)) / aa); t1 = min(t1, (-bb + sqrt(disc)) / aa); if (t1 <= t0) { gl_FragColor = vec4(0.0); return; }
+  float dt = (t1 - t0) / 18.0, j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); vec3 col = vec3(0.0);
+  for (int i = 0; i < 18; i++) { float t = t0 + (float(i) + j) * dt; col += gas(uEye + d * t).rgb * dt * smoothstep(20.0, 420.0, t); }
+  col = 1.0 - exp(-col * 0.2); gl_FragColor = vec4(col, max(col.r, max(col.g, col.b)));
+}`;
+let haze = null; const makeHaze = () => { haze = tryShader(HAZE_FRAG, HAZE_W, HAZE_H, makeHaze); }; makeHaze();
+function drawHaze(now) {
+  if (!haze || haze.lost || !S.clouds) return;
+  const q = Math.min(dustStep > 1 ? 0.3 : 0.42, HAZE_W / W, HAZE_H / H), w = Math.max(1, Math.floor(W * q)), h = Math.max(1, Math.floor(H * q)), { gl, u, c } = haze;
+  gl.uniform3f(u.uEye, E.x, E.y, E.z); gl.uniform3f(u.uFwd, E.fx, E.fy, E.fz); gl.uniform2f(u.uView, W / 2 / E.f, H / 2 / E.f); gl.uniform1f(u.uArms, Math.max(1, arms.length));
+  gl.uniform3f(u.uStar, ...STAR.map(v => v / 255)); gl.uniform3f(u.uTint, ...RED.map(v => v / 255));
+  if (focusProj) gl.uniform4f(u.uFocus, focusProj.arm.start, focusProj.a0, focusProj.a1, focusAmt); else gl.uniform4f(u.uFocus, 0, 0, 0, 0);
+  runShader(haze, w, h, now); ctx.globalAlpha = clamp(cam.dist / 1500, 0.4, 1); // dimmer close up, so stars and names stand out
+  ctx.drawImage(c, 0, HAZE_H - h, w, h, 0, 0, W, H); ctx.globalAlpha = 1;
+}
+
+// ═════════════════════════ dust: thousands of points, drawn by the graphics chip in one go ═════════════════════════
+const DUST_VERT = `precision highp float; attribute vec4 a, tint; uniform vec3 uEye, uFwd, uRight, uUp; uniform vec2 uView; uniform float uF, uDpr; varying vec4 vC;
+void main() {
+  vec3 v = a.xyz - uEye; float d = dot(v, uFwd); vC = vec4(0.0); gl_PointSize = 1.0; gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+  if (d < 15.0) return;
+  gl_Position = vec4(dot(v, uRight) / d / uView.x, dot(v, uUp) / d / uView.y, 0.0, 1.0);
+  float s = clamp(a.w * uF / d * 1.6, 0.75, 3.0) * uDpr; gl_PointSize = max(1.0, s); vC = tint * min(1.0, s * s);
+}`;
+const DUST_FRAG = `varying vec4 vC; void main() { gl_FragColor = vC; }`;
+let dustGL = null;
+function makeDustGL() {
+  dustGL = tryShader(DUST_FRAG, 4, 4, makeDustGL, DUST_VERT); if (!dustGL) return;
+  const gl = dustGL.gl, prog = gl.getParameter(gl.CURRENT_PROGRAM); const data = new Float32Array(DUST_N * 8);
+  const cols = DUST_COLORS.map(c => { const [r, g, b, a] = c.match(/[\d.]+/g).map(Number); return [r / 255 * a, g / 255 * a, b / 255 * a, a]; });
+  for (let i = 0; i < DUST_N; i++) data.set([dust.x[i], dust.y[i], dust.z[i], dust.s[i], ...cols[dust.b[i]]], i * 8);
+  gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+  for (const [n, off] of [["a", 0], ["tint", 16]]) { const at = gl.getAttribLocation(prog, n); gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at, 4, gl.FLOAT, false, 32, off); }
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
+}
+makeDustGL();
+function drawDust(n) {
+  const { gl, u, c } = dustGL; if (c.width !== cv.width || c.height !== cv.height) { c.width = cv.width; c.height = cv.height; }
+  gl.viewport(0, 0, c.width, c.height); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); if (!n) return;
+  gl.uniform3f(u.uEye, E.x, E.y, E.z); gl.uniform3f(u.uFwd, E.fx, E.fy, E.fz); gl.uniform3f(u.uRight, E.rx, 0, E.rz); gl.uniform3f(u.uUp, E.ux, E.uy, E.uz);
+  gl.uniform2f(u.uView, W / 2 / E.f, H / 2 / E.f); gl.uniform1f(u.uF, E.f); gl.uniform1f(u.uDpr, DPR);
+  gl.drawArrays(gl.POINTS, 0, n); ctx.drawImage(c, 0, 0, W, H);
+}
+
+// ═════════════════════════ black hole at the centre ═════════════════════════
+// A small WebGL shader follows light rays as they bend around the hole, so the far side of the glowing disc
+// shows up arched over and under the shadow. Only the visible part is rendered, at most HOLE_BUF px a side.
+const HOLE_RS = 19, HOLE_HALF = 15, HOLE_BUF = 800; // event horizon in world units; half the drawn square, in horizons
+const HOLE_SHADOW = 2.6 * HOLE_RS;                  // how big the dark part looks (bent light makes it bigger than the horizon)
+const HOLE_FRAG = `uniform vec4 uRect; uniform vec3 uHot, uCool;
+float tanh_(float x) { float e = exp(clamp(2.0 * x, -20.0, 20.0)); return (e - 1.0) / (e + 1.0); }
+float streaks(float r, float a) { vec3 p = vec3(cos(a) * 1.6 + 40.0, sin(a) * 1.6 + 40.0, r * 2.2);
+  return noise(p) * 0.5 + noise(p * vec3(2.0, 2.0, 2.7) + 7.0) * 0.32 + noise(p * vec3(4.0, 4.0, 6.0) + 19.0) * 0.18; }
+// the gas along one step of a ray, from p to n. The disc is a soft slab, thicker further out; the amount of gas on the
+// step is worked out exactly (F is the running total of the slab's profile), so long steps still give a smooth result
+float F(float y) { return 0.5 * tanh_(1.2 * y); }
+vec4 disc(vec3 p, vec3 e, vec3 dir) {
+  float dy = e.y - p.y; vec3 q = p.y * e.y < 0.0 ? mix(p, e, p.y / (p.y - e.y)) : abs(p.y) < abs(e.y) ? p : e; // where the step is nearest the middle
+  float r = length(q.xz); if (r < 2.6 || r > 11.5) return vec4(0.0);
+  float hh = 0.05 + 0.016 * r; if (abs(q.y) > hh * 2.6) return vec4(0.0);
+  float m = length(e - p) * (abs(dy) > 0.002 ? (F(e.y / hh) - F(p.y / hh)) / dy : 0.6 / hh * (1.0 - pow(tanh_(1.2 * q.y / hh), 2.0)));
+  float a = atan(q.z, q.x), w = 2.7 * pow(r, -1.5), k = uT / 12.0, p1 = fract(k), p2 = fract(k + 0.5);
+  // inner gas orbits faster; two patterns fade in and out so the swirl never winds up into mush
+  float n = mix(streaks(r, a + w * p1 * 12.0), streaks(r + 31.0, a + w * p2 * 12.0), abs(1.0 - 2.0 * p1));
+  float body = smoothstep(2.6, 3.4, r) * (1.0 - smoothstep(5.0, 11.5, r));
+  float dens = body * smoothstep(0.22, 0.75, n + 0.25 * body);
+  float heat = pow(3.2 / r, 1.5);
+  float toward = dot(vec3(q.z, 0.0, -q.x) / r, -dir) * sqrt(0.5 / r); // the side turning toward us is brighter
+  float beam = pow(1.0 + toward, 3.5);
+  vec3 c = mix(uCool, uHot, clamp(heat * beam * 1.1, 0.0, 1.0)) * (0.25 + 1.9 * heat) * beam;
+  float cover = 1.0 - exp(-dens * dens * m * 1.7 * pow(3.2 / r, 0.8)); // thinner gas further out, so from the side the hot inner part shines through
+  return vec4(c * cover, cover);
+}
+void main() {
+  vec2 uv = mix(uRect.xy, uRect.zw, gl_FragCoord.xy / uSize); float R = ${HOLE_HALF}.0;
+  float edge = 1.0 - smoothstep(0.72, 1.0, length(uv)); if (edge <= 0.0) { gl_FragColor = vec4(0.0); return; }
+  vec3 pos = uEye, vel = normalize((uRight * uv.x + uUp * uv.y) * R - uEye);
+  float b = dot(pos, vel), c = dot(pos, pos) - (R + 1.0) * (R + 1.0);
+  if (c > 0.0) { float q = b * b - c; if (q > 0.0) pos += vel * max(0.0, -b - sqrt(q)); } // far away: jump to where bending starts
+  vec3 hv = cross(pos, vel); float h2 = dot(hv, hv), near = 99.0; vec3 col = vec3(0.0); float al = 0.0; bool fell = false;
+  for (int i = 0; i < 110; i++) {
+    float r = length(pos); near = min(near, r);
+    if (r < 1.0) { fell = true; break; }
+    if (r > R + 1.5 && dot(pos, vel) > 0.0) break;
+    float dt = max(0.04, 0.09 * r);
+    vel += -1.5 * h2 * pos / pow(r, 5.0) * dt; vec3 nx = pos + vel * dt;
+    if (al < 0.99 && (pos.y * nx.y < 0.0 || min(abs(pos.y), abs(nx.y)) < 0.7)) { vec4 d = disc(pos, nx, normalize(vel)); col += (1.0 - al) * d.rgb; al += (1.0 - al) * d.a; }
+    pos = nx;
+  }
+  if (fell) al = 1.0;
+  else col += (1.0 - al) * mix(uCool, uHot, 0.6) * (0.5 * exp(-(near - 1.5) * 5.0) + 0.10 * exp(-(near - 1.5) * 0.45)); // ring of trapped light + soft glow
+  col = 1.0 - exp(-col * 1.25);
+  gl_FragColor = vec4(col, max(al, max(col.r, max(col.g, col.b)))) * edge;
+}`;
+let hole = null; const makeHole = () => { hole = tryShader(HOLE_FRAG, HOLE_BUF, HOLE_BUF, makeHole); }; makeHole();
+const holeAt = { on: false, x: 0, y: 0, r: 0, d: 0 }; // where the shadow is on screen, so stars behind it are hidden
+function drawHole(now) {
+  holeAt.on = false; if (!hole || hole.lost || !S.hole || !project(0, 0, 0)) return;
+  const half = HOLE_HALF * HOLE_RS * P.s, x0 = Math.max(0, P.x - half), x1 = Math.min(W, P.x + half), y0 = Math.max(0, P.y - half), y1 = Math.min(H, P.y + half);
+  if (x1 - x0 < 2 || y1 - y0 < 2) return;
+  Object.assign(holeAt, { on: true, x: P.x, y: P.y, r: HOLE_SHADOW * P.s, d: P.d });
+  const cap = dustStep > 1 ? 360 : maxDPR > 1 ? HOLE_BUF : 540, q = Math.min(DPR, cap / Math.max(x1 - x0, y1 - y0));
+  const w = Math.max(1, Math.floor((x1 - x0) * q)), h = Math.max(1, Math.floor((y1 - y0) * q)), { gl, u, c } = hole;
+  gl.uniform4f(u.uRect, (x0 - P.x) / half, (P.y - y1) / half, (x1 - P.x) / half, (P.y - y0) / half);
+  gl.uniform3f(u.uEye, E.x / HOLE_RS, E.y / HOLE_RS, E.z / HOLE_RS);
+  const hot = STAR.map(v => v / 255), cool = RED.map((v, i) => (v * 0.6 + STAR[i] * 0.4) / 255);  // follows the palette
+  gl.uniform3f(u.uHot, ...hot); gl.uniform3f(u.uCool, ...cool);
+  runShader(hole, w, h, now);
+  ctx.globalCompositeOperation = "source-over"; ctx.globalAlpha = 1;
+  ctx.drawImage(c, 0, HOLE_BUF - h, w, h, x0, y0, x1 - x0, y1 - y0);
+  ctx.globalCompositeOperation = "lighter";
+}
+
+// ═════════════════════════ agents ═════════════════════════
+const agents = new Map(); let agentSeq = 0;
+function agentFor(ev, now) {
+  const id = ev.agent || ev.session || "local";
+  if (!agents.has(id)) {
+    const n = agentSeq++; const parent = ev.agent && ev.session ? agents.get(ev.session) : null;
+    const start = parent ? { x: parent.x, y: parent.y, z: parent.z } : { x: 0, y: 60, z: 0 };
+    agents.set(id, { id, n, color: AGENT_COLORS[n % AGENT_COLORS.length], name: ev.agent ? `↳ ${ev.agent_type || "subagent"}` : (ev.cwd ? ev.cwd.split("/").pop() : `session ${n + 1}`),
+                     isSub: !!ev.agent, src: ev.src || (parent && parent.src) || "", ...start, fx: 0, fy: 0, fz: 0, cx: 0, cy: 0, cz: 0, tx: 0, ty: 0, tz: 0, t0: 0, dur: 1, moving: false,
+                     trail: [], links: [], lastTool: "", lastPath: "", lastAt: now, born: now, state: "working", target: null });
+  }
+  const a = agents.get(id); if (ev.src && !a.src) a.src = ev.src; a.lastAt = now; if (a.state !== "working") a.state = "working"; return a;
+}
+function flyTo(a, x, y, z, target, now) {
+  const dx = x - a.x, dy = y - a.y, dz = z - a.z, dist = Math.hypot(dx, dy, dz); a.target = target;
+  if (dist < 0.5) return;
+  Object.assign(a, { fx: a.x, fy: a.y, fz: a.z, tx: x, ty: y, tz: z, cx: (a.x + x) / 2, cy: (a.y + y) / 2 + dist * 0.28, cz: (a.z + z) / 2,
+                     t0: now, dur: clamp(0.5 + dist / 1100, 0.55, 1.8), moving: true });
+}
+function stepAgent(a, now) {
+  if (!a.moving) return;
+  const t = clamp((now - a.t0) / a.dur, 0, 1), e = easeInOut(t), u = 1 - e;
+  a.x = u * u * a.fx + 2 * u * e * a.cx + e * e * a.tx; a.y = u * u * a.fy + 2 * u * e * a.cy + e * e * a.ty; a.z = u * u * a.fz + 2 * u * e * a.cz + e * e * a.tz;
+  const lp = a.trail[a.trail.length - 1];  // ~12 trail points a second, not one per frame
+  if (!lp || now - lp.t > 0.08 || t >= 1) a.trail.push({ x: a.x, y: a.y, z: a.z, t: now });
+  if (t >= 1) a.moving = false;
+}
+
+// ═════════════════════════ effects ═════════════════════════
+const fx = [];
+const ring = (x, y, z, c, max, dur, now, delay = 0, width = 1.5) => fx.push({ x, y, z, c, max, dur, t0: now + delay, width });
+const flashEl = document.getElementById("flash");
+function screenFlash(color) { flashEl.style.setProperty("--flash", color); flashEl.style.transition = "none"; flashEl.style.opacity = 0.5;
+  requestAnimationFrame(() => { flashEl.style.transition = "opacity 1.8s ease-out"; flashEl.style.opacity = 0; }); }
+
+// ═════════════════════════ events → motion ═════════════════════════
+const ROOTS = Object.entries(G.roots || {});
+function resolve(path) {
+  if (!path) return null; let rel = path;
+  for (const [label, abs] of ROOTS) if (path === abs || path.startsWith(abs + "/")) { rel = label + path.slice(abs.length); break; }
+  if (starByPath.has(rel)) return starByPath.get(rel);
+  for (let p = rel; p.includes("/"); p = p.slice(0, p.lastIndexOf("/"))) if (groups.has(p)) return groups.get(p);
+  return groups.get(rel) || null;
+}
+const logEl = document.getElementById("log"); const log = [];
+function addLog(a, verb, text, color) {
+  const t = new Date(); log.unshift({ time: t.toTimeString().slice(0, 8), a, verb, text, color }); log.length = Math.min(log.length, 7);
+  logEl.innerHTML = log.map((l, i) => `<div style="opacity:${(1 - i * 0.13).toFixed(2)}"><span style="color:var(--dim)">${l.time}</span>&nbsp;&nbsp;<span style="color:${rgba(l.a.color, 1)}">●</span> <b style="color:${l.color}">${l.verb}</b>${esc(l.text)}</div>`).join("");
+}
+const touchStar = (a, s, now, edit) => {
+  if (!s || !s.path) return;
+  s.touch = now; s.touchColor = edit ? RED : WHITE; if (edit) s.flare = now + a.dur * 0.85;
+  for (const l of a.links) relate(l.s, s);
+  a.links = a.links.filter(l => l.s !== s); a.links.unshift({ s, t: now, edit }); a.links.length = Math.min(a.links.length, 9);
+};
+
+// One event in, as the hooks will write it: {session, agent?, agent_type?, cwd?, event, tool, path?, label?, ok?}
+function onEvent(ev, now = nowS()) {
+  if (ev.event === "stop") { const a = agents.get(ev.agent || ev.session); if (a) { a.state = "done"; a.lastAt = now; } return; }
+  // events without a file path (shell commands, plans, other tools) still move the probe:
+  // it drifts around the chat's working folder, so you can see where each chat is working
+  const home = ev.cwd ? resolve(ev.cwd) : null;
+  const wander = a => { if (!home) return; const r = Math.max(8, (home.r || 12) * 0.7);
+    flyTo(a, home.x + (Math.random() - 0.5) * r, home.y + (Math.random() - 0.5) * r * 0.4, home.z + (Math.random() - 0.5) * r, home, now); };
+  if (ev.event === "start") { wander(agentFor(ev, now)); return; }
+  const a = agentFor(ev, now), tool = ev.tool || "", target = resolve(ev.path);
+  const short = ev.path ? ev.path.split("/").slice(-2).join("/") : (ev.label || tool);
+  a.lastTool = tool; a.lastPath = short;
+  const go = () => target && flyTo(a, target.x, target.y, target.z, target, now);
+  if (/^(Read|NotebookRead)$/.test(tool) && target) { go(); touchStar(a, target, now, false); addLog(a, "read", short, "#fff"); }
+  else if (/^(Grep|Glob|LS)$/.test(tool)) { if (target) { go(); ring(target.x, target.y, target.z, WHITE, (target.r || 20) * 1.5, 1.8, now + a.dur, 0, 1); } addLog(a, "find", ev.label || short, "#ddd"); }
+  else if (/^(Edit|Write|MultiEdit|NotebookEdit)$/.test(tool) && target) {
+    go(); touchStar(a, target, now, true); const at = a.dur * 0.85;
+    ring(target.x, target.y, target.z, RED, 30, 1.5, now, at, 2.2); ring(target.x, target.y, target.z, RED, 70, 2.4, now, at + 0.15, 1);
+    addLog(a, "edit", short, css(lighten(RED, 0.3)));
+  } else if (tool === "Bash") {
+    if (ev.ok === true || ev.ok === false) {
+      const c = ev.ok ? PASS : RED;
+      for (let i = 0; i < 3; i++) ring(a.x, a.y, a.z, c, 110 + i * 50, 2.4, now, i * 0.22, 2);
+      screenFlash(ev.ok ? rgba(PASS, 0.5) : rgba(RED, 0.6));
+      addLog(a, ev.ok ? "pass" : "fail", ev.label || "tests", css(lighten(ev.ok ? PASS : RED, 0.3)));
+    } else { wander(a); for (let i = 0; i < 3; i++) ring(a.x, a.y, a.z, WHITE, 55, 1.6, now, i * 0.25, 1.2); addLog(a, "run", ev.label || "shell", "#ccc"); }
+  } else if (tool === "Agent" || tool === "Task") { ring(a.x, a.y, a.z, RED, 120, 2.2, now, 0, 1); addLog(a, "spawn", ev.label || "subagent", css(lighten(RED, 0.45))); }
+  else if (target) { go(); addLog(a, "use", short, "#bbb"); }
+  else wander(a);
+}
+window.galaxyEvent = onEvent;
+
+// ═════════════════════════ demo: three pretend agents ═════════════════════════
+function demo() {
+  const r = rng(Date.now() & 0xffff); const pick = arr => arr[Math.floor(r() * arr.length)];
+  const abs = rel => { for (const [l, a] of ROOTS) if (rel.startsWith(l + "/")) return a + rel.slice(l.length); return rel; };
+  const nebsOf = pred => nebulae.filter(n => n.n >= 3 && pred(n.proj.key));
+  const main = projects.filter(p => !p.isRoot).sort((a, b) => b.n - a.n), [p1, p2 = p1, p3 = p1] = main.length ? main : projects;
+  if (!p1) return;
+  const poolOf = p => nebsOf(k => k === p.key);
+  const plans = [
+    { session: "demo-a", cwd: abs(p1.key), pool: poolOf(p1), every: [1.0, 2.2] },
+    { session: "demo-b", cwd: abs(p2.key), pool: poolOf(p2), every: [1.6, 3.2] },
+    { session: "demo-a", agent: "demo-sub", agent_type: "explore", pool: poolOf(p3), every: [0.8, 1.6], readOnly: true, life: 45 },
+  ].filter(p => p.pool.length);
+  const cmds = ["git status", "git diff", "python3 -m py_compile", "ls", "git log --oneline"];
+  for (const p of plans) {
+    let neb = pick(p.pool), born = nowS() + (p.agent ? 6 : 0);
+    const tick = () => {
+      if (p.life && nowS() - born > p.life) { onEvent({ event: "stop", session: p.session, agent: p.agent }); born = nowS() + 25; agents.delete(p.agent); return setTimeout(tick, 25000); }
+      if (r() < 0.14) neb = pick(p.pool);
+      const f = pick(neb.stars), base = { session: p.session, agent: p.agent, agent_type: p.agent_type, cwd: p.cwd }, roll = r();
+      if (p.readOnly || roll < 0.45) onEvent({ ...base, tool: roll < 0.85 || p.readOnly ? "Read" : "Grep", path: abs(f.path), label: "grep  _compute_" });
+      else if (roll < 0.55) onEvent({ ...base, tool: "Grep", path: abs(neb.key), label: "grep  def action_" });
+      else if (roll < 0.78) onEvent({ ...base, tool: "Edit", path: abs(f.path) });
+      else if (roll < 0.9) onEvent({ ...base, tool: "Bash", label: pick(cmds) });
+      else onEvent({ ...base, tool: "Bash", label: "python -m unittest", ok: r() < 0.72 });
+      setTimeout(tick, 1000 * (p.every[0] + r() * (p.every[1] - p.every[0])));
+    };
+    setTimeout(tick, p.agent ? 6000 : 300 + r() * 800);
+  }
+}
+
+// ═════════════════════════ hover web ═════════════════════════
+let hover = null, hoverSince = 0, hoverProj = null; // hoverProj: the project whose name the mouse is on
+let pickedProj = null, focusProj = null, focusAmt = 0; // pickedProj: clicked, stays lit; focusProj + focusAmt: what is lit now, fading in and out
+function stepFocus(dt) {
+  const want = hoverProj || pickedProj; if (want) focusProj = want;
+  focusAmt += ((want ? 1 : 0) - focusAmt) * (1 - Math.exp(-dt * 7)); if (!want && focusAmt < 0.01) { focusAmt = 0; focusProj = null; }
+}
+function webFor(s) { // [{s, why}] related stars, names only
+  const out = new Map(); const add = (t, why) => { if (t !== s && !out.has(t)) out.set(t, why); };
+  for (const p of coTouch.get(s.path) || []) add(starByPath.get(p), "same task");
+  for (const t of byName.get(s.name) || []) if (out.size < 40) add(t, "same name");
+  const sib = s.neb.stars; for (let i = 0; i < sib.length && out.size < 60; i++) add(sib[i], "same folder");
+  const fam = families.get(familyOf(s.neb.proj.name)) || [];
+  for (const p of fam) if (p !== s.neb.proj) { const m = p.nebs[0] && p.nebs[0].stars.find(t => t.name === "__manifest__.py") || (p.nebs[0] && p.nebs[0].stars[0]); if (m) add(m, "module family"); }
+  return [...out].map(([t, why]) => ({ s: t, why }));
+}
+let web = [];
+
+// ═════════════════════════ drawing ═════════════════════════
+let last = nowS();
+// ?prof: log how long each drawing step takes, once a second (for finding freezes)
+const PROF = new URLSearchParams(location.search).has("prof"), prof = {}; let profT = 0, profAt = performance.now(), profN = 0, profMax = 0;
+const mark = name => { if (!PROF) return; window.__lastMark = name; const t = performance.now(); prof[name] = (prof[name] || 0) + t - profT; profT = t; };
+const tip = document.getElementById("tip");
+// frame guard: a second of slow frames (> 45 ms each, ignoring pauses when the tab was hidden) lowers quality one notch
+let slowRun = 0;
+function guard(gap) {
+  if (gap > 0.045 && gap < 1) slowRun += gap; else slowRun = Math.max(0, slowRun - gap * 0.5);
+  if (slowRun < 1) return; slowRun = 0;
+  if (maxDPR > 1) { maxDPR = 1; resize(); } else if (dustStep < 4) dustStep *= 2; else return;
+  console.log(`galaxy: frames were slow, lowered quality (pixel ratio ${maxDPR}, dust 1/${dustStep})`);
+}
+function frame() {
+  const now = nowS(), rawDt = now - last, dt = Math.min(0.05, rawDt); guard(rawDt); profMax = Math.max(profMax, now - last); last = now; if (PROF) profT = performance.now();
+  for (const a of agents.values()) stepAgent(a, now);
+  // camera: follow a locked agent, ease toward the goal
+  if (spin && !drag) goal.yaw += dt * 0.025 * S.spin;
+  const la = lockId && agents.get(lockId);
+  if (la) { goal.tx = la.x; goal.ty = la.y; goal.tz = la.z; }
+  const k = 1 - Math.pow(0.002, dt);
+  cam.yaw = lerp(cam.yaw, goal.yaw, k); cam.pitch = lerp(cam.pitch, goal.pitch, k);
+  cam.dist = Math.exp(lerp(Math.log(cam.dist), Math.log(goal.dist), k));
+  cam.tx = lerp(cam.tx, goal.tx, k); cam.ty = lerp(cam.ty, goal.ty, k); cam.tz = lerp(cam.tz, goal.tz, k);
+  setupCamera(); stepFocus(dt); mark("camera");
+
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.globalCompositeOperation = "source-over";
+  ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
+  const vg = ctx.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, Math.hypot(W, H) / 1.7);
+  vg.addColorStop(0, rgba(SKY, 0.55)); vg.addColorStop(1, "rgba(0,0,0,0)"); ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
+  ctx.globalCompositeOperation = "lighter";
+  // background stars (turn slowly with the view)
+  const off = cam.yaw * 0.08;
+  for (const b of bgStars) { const x = ((b.x + off) % 1 + 1) % 1 * W, y = b.y * H;
+    ctx.fillStyle = `rgba(255,255,255,${(b.a * (0.7 + 0.3 * Math.sin(now * 0.6 + b.p))).toFixed(3)})`; ctx.fillRect(x, y, b.s, b.s); }
+  drawHaze(now);
+  ctx.globalAlpha = 1; mark("bg+clouds");
+  if (dustGL && !dustGL.lost) drawDust(Math.round(DUST_N * S.dust / dustStep));
+  else { // no WebGL: the slow way, batched by colour
+    const dustN = Math.round(DUST_N * S.dust); // (S = settings, S_ = particle sizes)
+    const { x: X, y: Y, z: Z, s: S_, b: B } = dust; const ex = E.x, ey = E.y, ez = E.z, ffx = E.fx, ffy = E.fy, ffz = E.fz, rx = E.rx, rz = E.rz, ux = E.ux, uy = E.uy, uz = E.uz, f = E.f, hw = W / 2, hh = H / 2;
+    for (let bucket = 0; bucket < DUST_COLORS.length; bucket++) {
+      ctx.fillStyle = DUST_COLORS[bucket];
+      for (let i = 0; i < dustN; i += dustStep) {
+        if (B[i] !== bucket) continue;
+        const dx = X[i] - ex, dy = Y[i] - ey, dz = Z[i] - ez; const d = dx * ffx + dy * ffy + dz * ffz; if (d < 15) continue;
+        const s = f / d; const px = hw + (dx * rx + dz * rz) * s; if (px < 0 || px > W) continue; const py = hh - (dx * ux + dy * uy + dz * uz) * s; if (py < 0 || py > H) continue;
+        const z = Math.min(3, Math.max(0.75, S_[i] * s * 1.6)); ctx.fillRect(px, py, z, z);
+      }
+    }
+  }
+  mark("dust");
+  drawHole(now); mark("hole");
+  // file stars
+  const webSet = hover ? new Set(web.map(w => w.s)) : null;
+  for (const st of stars) {
+    st.vis = project(st.x, st.y, st.z); if (!st.vis) continue;
+    st.sx = P.x; st.sy = P.y; st.ss = P.s; if (P.x < -50 || P.y < -50 || P.x > W + 50 || P.y > H + 50) { st.vis = false; continue; }
+    if (holeAt.on && !st.touch && P.d > holeAt.d && (P.x - holeAt.x) ** 2 + (P.y - holeAt.y) ** 2 < holeAt.r ** 2) { st.vis = false; continue; } // behind the black hole
+    const tw = 0.7 + 0.3 * Math.sin(now * st.speed + st.phase);
+    let boost = 1 + (S.recent ? 0.9 * st.fresh : 0), spr = SPR[st.kind];
+    if (st.touch) { const age = now - st.touch; boost += 0.5 + 2 * Math.exp(-age * 0.7); if (st.touchColor === RED) spr = SPR_RED; }
+    if (st.flare && now > st.flare) boost += 4 * Math.exp(-(now - st.flare) * 1.1);
+    if (st.match) { boost += 1.5 + Math.sin(now * 6); spr = SPR_RED; }
+    if (focusProj) boost *= lerp(1, st.neb.proj === focusProj ? 1.5 : 0.18, focusAmt);
+    if (hover) { if (st === hover || webSet.has(st)) boost += 1.8; else boost *= 0.45; }
+    let veil = 1; // files between you and the black hole turn faint, so they don't bury it (not the ones in use, searched, hovered or in focus)
+    if (holeAt.on && P.d < holeAt.d && !st.touch && !st.match && !(hover && (st === hover || webSet.has(st)))) {
+      const t = clamp((Math.hypot(P.x - holeAt.x, P.y - holeAt.y) / holeAt.r - 1.1) / 1.4, 0, 1); veil = lerp(0.1 + 0.9 * t * t * (3 - 2 * t), 1, st.neb.proj === focusProj ? focusAmt : 0); }
+    const size = clamp(st.size * S.starSize * P.s * 9 * Math.sqrt(boost), 1.6, 80);
+    ctx.globalAlpha = clamp(tw * (0.5 + 0.3 * boost) * S.glow, 0, 1) * veil;
+    ctx.drawImage(spr, P.x - size / 2, P.y - size / 2, size, size);
+    if (st.flare && now > st.flare && now - st.flare < 2.5) spikes(P.x, P.y, size * 1.3 * Math.exp(-(now - st.flare) * 0.9), RED, 0.9 * Math.exp(-(now - st.flare)));
+  }
+  ctx.globalAlpha = 1; mark("stars");
+  // agents: links, trails, probes
+  for (const a of agents.values()) {
+    if (now - a.lastAt > 30) { agents.delete(a.id); if (lockId === a.id) lockId = null; if (selectedId === a.id) selectedId = null; continue; }  // quiet for 30 s: gone, even if no stop event ever arrived
+    const live = a.state === "working" && now - a.lastAt < 120;
+    while (a.trail.length && now - a.trail[0].t > S.trail) a.trail.shift();
+    if (!project(a.x, a.y, a.z)) continue; const ax = P.x, ay = P.y, as = P.s;
+    // red web lines to the files this agent touched most recently
+    for (const l of a.links) { if (!l.s.vis) continue; const age = now - l.t; const al = clamp(1 - age / 60, 0, 1) * (live ? 0.6 : 0.25); if (al <= 0.01) continue;
+      const c = l.edit ? RED : a.color;
+      ctx.strokeStyle = rgba(c, al * 0.35); ctx.lineWidth = 3; line(ax, ay, l.s.sx, l.s.sy);
+      ctx.strokeStyle = rgba(c, al); ctx.lineWidth = 0.8; line(ax, ay, l.s.sx, l.s.sy); }
+    // trail
+    if (a.trail.length > 1) { // segments grouped into a few fade levels: one stroke per level, not one per segment
+      const B = 8, segs = Array.from({ length: B }, () => []); let px = 0, py = 0, pt = -1e9, has = false;
+      for (const p of a.trail) { if (!project(p.x, p.y, p.z)) { has = false; continue; }
+        if (has && p.t - pt < 3) { const age = clamp(1 - (now - p.t) / S.trail, 0, 1); segs[Math.min(B - 1, Math.floor(Math.pow(age, 2.2) * B))].push(px, py, P.x, P.y); }
+        px = P.x; py = P.y; pt = p.t; has = true; }
+      ctx.lineCap = "round";
+      const hot = lighten(a.color, 0.3);
+      for (const [w, al, col] of [[9, 0.09, a.color], [3.2, 0.26, a.color], [1.3, 0.95, hot]]) { ctx.lineWidth = w;
+        for (let b = 0; b < B; b++) { const sg = segs[b]; if (!sg.length) continue; ctx.strokeStyle = rgba(col, al * (0.25 + 0.75 * (b + 0.5) / B)); ctx.beginPath();
+          for (let i = 0; i < sg.length; i += 4) { ctx.moveTo(sg[i], sg[i + 1]); ctx.lineTo(sg[i + 2], sg[i + 3]); } ctx.stroke(); } } }
+    // probe
+    const pulse = 1 + 0.14 * Math.sin(now * 5 + a.n), sz = clamp(70 * as * 6, 26, 90) * pulse * (a.moving ? 1.2 : 1) * (live ? 1 : 0.6);
+    ctx.globalAlpha = live ? 1 : 0.55;
+    ctx.drawImage(spriteFor(a.color), ax - sz / 2, ay - sz / 2, sz, sz); ctx.drawImage(spriteFor(WHITE), ax - sz / 6, ay - sz / 6, sz / 3, sz / 3);
+    spikes(ax, ay, sz * 0.7, a.color, 0.6); ctx.globalAlpha = 1;
+    a.sx = ax; a.sy = ay;
+  }
+  mark("agents");
+  // effects (rings lie flat on the disc)
+  for (let i = fx.length - 1; i >= 0; i--) {
+    const f = fx[i], t = (now - f.t0) / f.dur; if (t < 0) continue; if (t > 1) { fx.splice(i, 1); continue; }
+    if (!project(f.x, f.y, f.z)) continue; const e = 1 - Math.pow(1 - t, 3), R = Math.max(0.5, e * f.max * P.s);
+    ctx.strokeStyle = rgba(f.c, (1 - t) * 0.85); ctx.lineWidth = f.width * (1.4 - t);
+    ctx.beginPath(); ctx.ellipse(P.x, P.y, R, R * Math.max(0.12, Math.sin(cam.pitch)), 0, 0, TAU); ctx.stroke();
+  }
+  mark("rings");
+  // hover web: lines shooting out, with sparks travelling along them
+  if (hover && hover.vis) {
+    const age = now - hoverSince;
+    web.forEach((w, i) => { if (!w.s.vis) return; const grow = clamp((age - i * 0.012) * 3, 0, 1); if (grow <= 0) return;
+      const ex2 = lerp(hover.sx, w.s.sx, easeInOut(grow)), ey2 = lerp(hover.sy, w.s.sy, easeInOut(grow));
+      const c = w.why === "same task" ? RED : w.why === "module family" ? lighten(RED, 0.45) : WHITE;
+      ctx.strokeStyle = rgba(c, w.why === "same folder" ? 0.22 : 0.55); ctx.lineWidth = w.why === "same folder" ? 0.6 : 1; line(hover.sx, hover.sy, ex2, ey2);
+      const sp = ((now * 0.7 + i * 0.137) % 1) * grow; ctx.fillStyle = rgba(c, 0.9); ctx.fillRect(lerp(hover.sx, w.s.sx, sp) - 1, lerp(hover.sy, w.s.sy, sp) - 1, 2, 2); });
+  }
+  // labels and cards (normal drawing)
+  ctx.globalCompositeOperation = "source-over";
+  if (S.labels) drawLabels(now);
+  { // cards: stack them so they never overlap
+    const placed = [];
+    const list = [...agents.values()].filter(a => a.sx !== undefined && project(a.x, a.y, a.z)).sort((p, q) => p.sy - q.sy);
+    for (const a of list) { let y = Math.round(a.sy - 34); const x = a.sx + 26;
+      // push the card below any card it overlaps. Whole pixels and the exact same bound on both sides,
+      // so a pushed card can never test as overlapping again (rounding once made this loop forever), plus a hard cap.
+      for (let pass = 0, moved = true; moved && pass < 30; pass++) { moved = false;
+        for (const r of placed) if (Math.abs(r.x - x) < 300 && y > r.y - 46 && y < r.y + 52) { y = r.y + 52; moved = true; } }
+      placed.push({ x, y }); card(a, now, x, y); }
+  }
+  if (hover && hover.vis) {
+    const taken = [{ x: hover.sx - 20, y: hover.sy - 30, w: 260, h: 80 }]; let shown = 0;
+    for (const w of web) {
+      if (shown >= 12 || !w.s.vis || w.why === "same folder") continue;
+      const r = { x: w.s.sx + 6, y: w.s.sy - 28, w: 150, h: 32 };
+      if (taken.some(t => r.x < t.x + t.w && r.x + r.w > t.x && r.y < t.y + t.h && r.y + r.h > t.y)) continue;
+      taken.push(r); shown++;
+      const parts = w.s.path.split("/"); tag(r.x, w.s.sy - 6, w.why === "same name" ? parts[parts.length - 2] + "/" + w.s.name : w.s.name, w.why, 0.75);
+    }
+    tip.style.left = (hover.sx + 16) + "px"; tip.style.top = (hover.sy + 10) + "px";
+  }
+  mark("labels+cards");
+  if (PROF && ++profN && performance.now() - profAt > 1000) {
+    console.log(`fps ${profN} worst-gap ${(profMax * 1000).toFixed(0)}ms | ` + Object.entries(prof).map(([k, v]) => `${k} ${(v / profN).toFixed(1)}`).join(" · ") +
+      ` | trail ${[...agents.values()].map(a => a.trail.length)} fx ${fx.length} dist ${cam.dist.toFixed(0)}`);
+    for (const k in prof) prof[k] = 0; profN = 0; profMax = 0; profAt = performance.now(); }
+  requestAnimationFrame(frame);
+}
+function line(x1, y1, x2, y2) { ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); }
+function spikes(x, y, len, c, a) {
+  ctx.lineWidth = 1;
+  for (const [dx, dy] of [[1, 0], [0, 1]]) { const g = ctx.createLinearGradient(x - dx * len, y - dy * len, x + dx * len, y + dy * len);
+    g.addColorStop(0, rgba(c, 0)); g.addColorStop(0.5, rgba(c, a)); g.addColorStop(1, rgba(c, 0)); ctx.strokeStyle = g; line(x - dx * len, y - dy * len, x + dx * len, y + dy * len); }
+}
+const MONO = 'ui-monospace, "SF Mono", Menlo, monospace';
+function text(t, x, y, size, color, align = "left", spacing = "0.12em", halo = 0) {
+  ctx.font = `400 ${size}px ${MONO}`; if ("letterSpacing" in ctx) ctx.letterSpacing = spacing; ctx.textAlign = align; if (halo) { ctx.lineJoin = "round"; ctx.lineWidth = 3; ctx.strokeStyle = `rgba(0,0,0,${halo})`; ctx.strokeText(t, x, y); }
+  ctx.fillStyle = color; ctx.fillText(t, x, y);
+}
+function tag(x, y, name, why, a) {
+  ctx.font = `400 9.5px ${MONO}`; const w = Math.max(ctx.measureText(name).width, ctx.measureText(why).width) + 12;
+  ctx.fillStyle = `rgba(0,0,0,${0.6 * a})`; ctx.fillRect(x, y - 22, w + 10, 26);
+  text(name, x + 6, y - 10, 9.5, `rgba(255,255,255,${a})`); text(why.toUpperCase(), x + 6, y + 1, 8, rgba(lighten(RED, 0.35), a * 0.9), "left", "0.2em");
+}
+const panelBox = { left: 1e9, bottom: 0 }; // where the panels on the right are, so names can avoid them
+function measurePanels() { const el = document.getElementById("legend"); if (!el.getBoundingClientRect) return; const b = el.getBoundingClientRect(); panelBox.left = b.left; panelBox.bottom = b.bottom; }
+setInterval(measurePanels, 500);
+const labelHits = [], nebBySize = [...nebulae].sort((a, b) => b.n - a.n);
+function drawLabels(now) {
+  ctx.textBaseline = "alphabetic";
+  const zoomed = RMAX * 2 / cam.dist;
+  const placed = []; // screen boxes of names already drawn (biggest first), so names never cover each other
+  const hits = (x0, y0, x1, y1) => placed.some(q => x0 < q.x1 && x1 > q.x0 && y0 < q.y1 && y1 > q.y0);
+  labelHits.length = 0;
+  for (const p of bySize) {
+    if (p.isRoot || p.n < 2) continue;
+    const c = WHITE, on = p === focusProj, dim = focusProj && !on ? lerp(1, 0.35, focusAmt) : 1, side = p.half * 0.8 + 30;
+    if (on) { // a line along the outer edge of the arm marks where the project in focus starts and ends
+    ctx.strokeStyle = rgba(c, 0.8 * focusAmt); ctx.lineWidth = 1.3; ctx.beginPath(); let pen = false;
+    for (let i = -1; i <= 25; i++) { const along = lerp(p.a0, p.a1, clamp(i / 24, 0, 1)), q = armPos(p.arm.start, along, i < 0 || i > 24 ? side - 16 : side);
+      if (!project(q.x, 0, q.z)) { pen = false; continue; } if (pen) ctx.lineTo(P.x, P.y); else ctx.moveTo(P.x, P.y); pen = true; }
+    ctx.stroke(); }
+    if (!project(p.x, p.y, p.z)) continue; const midY = P.y;
+    const q = armPos(p.arm.start, p.mid, side); if (!project(q.x, 0, q.z)) continue;
+    const x = P.x, y = P.y, down = y > midY; if (x < -200 || x > W + 100 || y < -50 || y > H + 50) continue; // the name goes on the outer side, off the stars
+    const size = clamp(9 + Math.log10(p.n) * 2, 10, 15.5), sub = `${p.n} FILES · ${p.nebs.length} ${p.nebs.length === 1 ? "FOLDER" : "FOLDERS"}`;
+    const w = Math.max(p.name.length * size * 0.79, sub.length * 6.5) + 8, h = size + 16; let gap = 14, top;
+    const x0 = x + w > W - 12 || (x + w > panelBox.left && y < panelBox.bottom + 30) ? x - w : x; // would run off screen or under the panels: put it left of its line
+    for (let k = 0; k < 14; k++, gap += 9) { top = down ? y + gap : y - gap - h; if (!hits(x0, top, x0 + w, top + h)) break; }
+    const box = { p, x0, y0: top, x1: x0 + w, y1: top + h }; placed.push(box); labelHits.push(box);
+    ctx.strokeStyle = rgba(c, 0.35 * dim); ctx.lineWidth = 0.7; line(x, y, x, down ? top + h : top);
+    text(p.name.toUpperCase(), x0 + 6, top + size, size, rgba(c, (on ? 1 : 0.85) * dim), "left", "0.18em", 0.7);
+    text(sub, x0 + 6, top + size + 12, 8, `rgba(225,225,235,${0.65 * dim})`, "left", "0.2em", 0.7);
+  }
+  // folder names: a folder gets its name once its knot is big enough on screen, biggest folders first
+  let shown = 0;
+  for (const n of nebBySize) {
+    if (shown >= 45 || n.n < 3) break; if (n.key.endsWith("/") || !project(n.x, n.y, n.z)) continue; const px = n.r * P.s, mine = n.proj === focusProj, min = mine && n.proj === pickedProj ? 8 : 17; if (px < min) continue; // more names in the project you clicked
+    if (P.x < 0 || P.x > W || P.y < 0 || P.y > H) continue; const x = P.x, y = P.y - px * 0.9 - 6, hw = n.name.length * 3.1 + 4; if (hits(x - hw, y - 10, x + hw, y + 4)) continue;
+    placed.push({ x0: x - hw, y0: y - 10, x1: x + hw, y1: y + 4 }); shown++;
+    const al = clamp((px - min) / 6, 0.45, 0.95) * (focusProj && !mine ? lerp(1, 0.15, focusAmt) : 1);
+    text(n.name, x, y, 9.5, rgba([255, 242, 243], al), "center", "0.06em", al * 0.7);
+  }
+  for (const arm of arms) { const d = arm.end + 90, th = armAngle(arm.start, d); if (!project(Math.cos(th) * d, 0, Math.sin(th) * d)) continue;
+    const hw = arm.name.length * 8 + 6; let y = P.y; for (let k = 0; k < 12 && hits(P.x - hw, y - 12, P.x + hw, y + 4); k++) y -= 9;
+    text(arm.name.toUpperCase(), P.x, y, 12, `rgba(255,255,255,${clamp(0.9 - zoomed * 0.2, 0, 0.7)})`, "center", "0.6em", 0.5); }
+}
+const VERB = { Read: "READING", Edit: "EDITING", Write: "WRITING", MultiEdit: "EDITING", Grep: "SEARCHING", Glob: "SEARCHING", Bash: "RUNNING", Agent: "DELEGATING", Task: "DELEGATING" };
+function card(a, now, x, y) {
+  const live = a.state === "working" && now - a.lastAt < 120, alpha = live ? 0.95 : 0.4;
+  const l1 = `${a.isSub ? "SUB" : "AGENT"} ${String(a.n + 1).padStart(2, "0")} · ${a.name}${a.src ? " · " + a.src : ""}`.toUpperCase();
+  const l2 = `${VERB[a.lastTool] || a.lastTool.toUpperCase() || "WAITING"}  ${a.lastPath || ""}`;
+  const ago = Math.round(now - a.lastAt), l3 = `${a.state === "done" ? "DONE" : live ? "LIVE" : "IDLE"} · ${a.links.length} LINKS · ${ago < 60 ? ago + "S" : Math.round(ago / 60) + "M"} AGO`;
+  ctx.font = `400 10px ${MONO}`; if ("letterSpacing" in ctx) ctx.letterSpacing = "0.14em"; const w = Math.max(ctx.measureText(l1).width, ctx.measureText(l2).width, 150) + 22;
+  ctx.strokeStyle = `rgba(255,255,255,${alpha * 0.3})`; ctx.lineWidth = 0.7; line(a.sx + 6, a.sy - 6, x, y + 8);
+  ctx.fillStyle = `rgba(0,0,0,${alpha * 0.85})`; ctx.fillRect(x, y - 12, w, 46);
+  ctx.strokeStyle = rgba(a.color, alpha * 0.55); ctx.strokeRect(x + 0.5, y - 11.5, w - 1, 45);
+  ctx.fillStyle = rgba(a.color, alpha); ctx.fillRect(x, y - 12, 2, 46);
+  text(l1, x + 10, y + 1, 10, `rgba(255,255,255,${alpha})`, "left", "0.14em");
+  text(l2, x + 10, y + 15, 9.5, `rgba(235,235,240,${alpha * 0.85})`, "left", "0.04em");
+  text(l3, x + 10, y + 28, 8, rgba(live ? RED : [200, 200, 210], alpha * 0.8), "left", "0.22em");
+}
+
+// ═════════════════════════ panel: agents, lock, legend, clock ═════════════════════════
+const agentsEl = document.getElementById("agents"), lockBtn = document.getElementById("lockBtn");
+function lock(id) { pickedProj = null; lockId = id; selectedId = id || selectedId; spin = !id; if (id) { goal.dist = Math.min(goal.dist, 420); goal.pitch = 0.5; } renderPanel(); }
+lockBtn.onclick = () => { if (lockId) { lock(null); Object.assign(goal, overview()); } else { const id = selectedId && agents.has(selectedId) ? selectedId : [...agents.keys()].pop(); if (id) lock(id); } };
+agentsEl.onclick = e => { const row = e.target.closest(".agent"); if (row) lock(lockId === row.dataset.id ? null : row.dataset.id); };
+function renderPanel() {
+  const now = nowS(), list = [...agents.values()];
+  document.getElementById("agentCount").textContent = `${list.filter(a => a.state === "working" && now - a.lastAt < 120).length} ACTIVE`;
+  agentsEl.innerHTML = list.length ? list.map(a => {
+    const live = a.state === "working" && now - a.lastAt < 120, ago = Math.round(now - a.lastAt);
+    return `<div class="agent ${lockId === a.id ? "locked" : ""} ${live ? "" : "idle"}" data-id="${esc(a.id)}">
+      <div class="top caps"><span class="dot" style="background:${rgba(a.color, 1)};box-shadow:0 0 8px ${rgba(a.color, 1)}"></span>
+      <span class="name">${String(a.n + 1).padStart(2, "0")} ${esc(a.name)}</span><span style="color:var(--dim)">${lockId === a.id ? "◉ LOCKED" : "LOCK"}</span></div>
+      <div class="sub">${a.src ? esc(a.src) + " · " : ""}${esc((VERB[a.lastTool] || a.lastTool || "waiting").toLowerCase())} ${esc(a.lastPath)} · ${a.state === "done" ? "done" : ago + "s"}</div></div>`;
+  }).join("") : `<div class="agent idle"><div class="sub" style="margin:0">no agents yet</div></div>`;
+  lockBtn.classList.toggle("on", !!lockId);
+  lockBtn.textContent = lockId ? "◉ Locked · release" : "◎ Lock on agent";
+}
+setInterval(renderPanel, 500);
+document.getElementById("legend").innerHTML =
+  `<em style="background:#fff;box-shadow:0 0 6px #fff"></em>file star · read<br><span style="color:var(--dim)">size = file size · glow = recent</span><br><em style="background:var(--red);box-shadow:0 0 6px var(--red)"></em>edited<br>` +
+  `<em style="background:var(--pass)"></em>tests passed<br><em style="border:1px solid #fff"></em>shell run<br>` +
+  `<span style="color:#fff">——</span> link to touched file`;
+const projCount = projects.filter(p => !p.isRoot).length;
+document.getElementById("stats").textContent = `${arms.map(a => a.name).join(" · ")} — ${stars.length} files · ${projCount} projects`;
+const LIVE = new URLSearchParams(location.search).has("live");
+let liveState = "connecting";  // live mode: connecting · live · offline
+setInterval(() => { document.getElementById("clockText").textContent = `${LIVE ? liveState.toUpperCase() : "DEMO"} ${new Date().toTimeString().slice(0, 8)}`; }, 250);
+
+// ═════════════════════════ settings panel ═════════════════════════
+const SETTINGS = [
+  { k: "activity", label: "Activity · edits", type: "color" }, { k: "stars", label: "Stars", type: "color" },
+  { k: "pass", label: "Tests passed", type: "color" }, { k: "sky", label: "Sky glow", type: "color" }, { sep: true },
+  { k: "starSize", label: "Star size", type: "range", min: 0.4, max: 2.5, step: 0.05 },
+  { k: "glow", label: "Brightness", type: "range", min: 0.4, max: 2, step: 0.05 },
+  { k: "dust", label: "Dust", type: "range", min: 0, max: 1, step: 0.05 },
+  { k: "trail", label: "Trail (seconds)", type: "range", min: 10, max: 300, step: 5 },
+  { k: "spin", label: "Auto-rotate", type: "range", min: 0, max: 4, step: 0.1 }, { sep: true },
+  { k: "hole", label: "Black hole", type: "check" }, { k: "clouds", label: "Clouds", type: "check" }, { k: "labels", label: "Labels", type: "check" },
+  { k: "recent", label: "Glow recently changed", type: "check" },
+];
+const PRESETS = {
+  "Red · white": { activity: "#ff3347", stars: "#ffffff", pass: "#78ffaa", sky: "#1c1622" },
+  "Ice": { activity: "#3fd0ff", stars: "#dfefff", pass: "#9dffcf", sky: "#0c1a2a" },
+  "Gold": { activity: "#ffb547", stars: "#fff3dc", pass: "#c8ff7a", sky: "#22180c" },
+  "Violet": { activity: "#c06bff", stars: "#f1e6ff", pass: "#7affd6", sky: "#1a1028" },
+  "Terminal": { activity: "#39ff6a", stars: "#d6ffe0", pass: "#ffffff", sky: "#06180c" },
+};
+const setPanel = document.getElementById("settings"), setBody = document.getElementById("setBody");
+const fmtVal = (o, v) => o.k === "trail" ? `${v}s` : `${(+v).toFixed(o.step < 0.1 ? 2 : 1)}×`;
+function renderSettings() {
+  setBody.innerHTML = `<div class="presets">${Object.keys(PRESETS).map(n => `<button class="caps" data-preset="${esc(n)}">${esc(n)}</button>`).join("")}</div>` +
+    SETTINGS.map(o => o.sep ? `<div class="sep"></div>` : `<label class="row caps"><span>${o.label}</span>` +
+      (o.type === "color" ? `<input type="color" id="set-${o.k}" value="${S[o.k]}">` :
+       o.type === "check" ? `<input type="checkbox" id="set-${o.k}" ${S[o.k] ? "checked" : ""}>` :
+       `<input type="range" id="set-${o.k}" min="${o.min}" max="${o.max}" step="${o.step}" value="${S[o.k]}"><output id="out-${o.k}">${fmtVal(o, S[o.k])}</output>`) +
+      `</label>`).join("") +
+    `<div class="foot caps"><span>saved in this browser</span><button class="caps" id="setReset">Reset</button></div>`;
+}
+function saveSettings() { try { localStorage.setItem("galaxy-settings", JSON.stringify(S)); } catch (e) {} }
+function setSetting(k, v) { S[k] = v; if (/^(activity|stars|pass|sky)$/.test(k)) applyColors(); saveSettings(); }
+function toggleSettings(open = !setPanel.classList.contains("open")) { setPanel.classList.toggle("open", open); document.getElementById("setBtn").classList.toggle("on", open); }
+setBody.addEventListener("input", e => {
+  const o = SETTINGS.find(x => e.target.id === `set-${x.k}`); if (!o) return;
+  const v = o.type === "check" ? e.target.checked : o.type === "range" ? +e.target.value : e.target.value;
+  setSetting(o.k, v); if (o.type === "range") document.getElementById(`out-${o.k}`).textContent = fmtVal(o, v);
+});
+setBody.addEventListener("click", e => {
+  const b = e.target.closest && e.target.closest("button"); if (!b) return;
+  if (b.id === "setReset") { Object.assign(S, DEFAULTS); applyColors(); saveSettings(); renderSettings(); }
+  else if (b.dataset.preset) { Object.assign(S, PRESETS[b.dataset.preset]); applyColors(); saveSettings(); renderSettings(); }
+});
+document.getElementById("setBtn").onclick = () => toggleSettings();
+document.getElementById("setClose").onclick = () => toggleSettings(false);
+renderSettings();
+
+// ═════════════════════════ search ═════════════════════════
+const q = document.getElementById("q"), qinfo = document.getElementById("qinfo"), qlist = document.getElementById("qlist");
+let hits = [], hitAt = 0; // what the dropdown shows, and which row Enter would take
+const folders = nebulae.filter(n => !n.key.endsWith("/")); // without the knots of loose files
+// best first: the name itself, name starts with it, name contains it, only the path contains it (-1 = no match)
+function matchRank(name, term) { const n = name.toLowerCase(), i = n.indexOf(term); return i < 0 ? -1 : n === term || n.replace(/\.[^.]+$/, "") === term ? 0 : i === 0 ? 1 : 2; }
+function bestOf(list, term, tie) { return list.map(o => ({ o, k: matchRank(o.name, term) })).filter(h => h.k >= 0).sort((a, b) => a.k - b.k || tie(a.o, b.o)).map(h => h.o); }
+function markTerm(name, term) { const i = name.toLowerCase().indexOf(term); return i < 0 ? esc(name) : esc(name.slice(0, i)) + `<mark>${esc(name.slice(i, i + term.length))}</mark>` + esc(name.slice(i + term.length)); }
+function whereOf(path) { const d = path.split("/").slice(0, -1); return (d.length > 4 ? [d[0], d[1], "…", d[d.length - 1]] : d).join(" / "); }
+function runSearch() {
+  const term = q.value.trim().toLowerCase(), found = [];
+  for (const s of stars) { s.match = !!term && s.path.toLowerCase().includes(term); if (s.match) found.push(s); }
+  qinfo.textContent = term ? `${found.length} file${found.length === 1 ? "" : "s"} · ↑↓ choose · enter to fly` : "";
+  hits = []; hitAt = 0; qlist.scrollTop = 0; qlist.classList.toggle("open", !!term); if (!term) { qlist.innerHTML = ""; return; }
+  const most = (a, b) => b.n - a.n, newest = (a, b) => b.mtime - a.mtime;
+  const named = bestOf(found, term, newest), byPath = found.filter(s => matchRank(s.name, term) < 0).sort(newest);
+  const count = n => `${n} file${n === 1 ? "" : "s"}`;
+  const add = (title, type, list) => list.length ? `<h3 class="caps">${title}</h3>` + list.map(o => { hits.push({ type, o });
+    return `<div class="hit ${hits.length === 1 ? "on" : ""}" data-i="${hits.length - 1}"><div><span>${markTerm(o.name, term)}</span><i>${type === "file" ? (o.mtime ? fmtAgo(o.mtime) : "") : count(o.n)}</i></div>` +
+      `<p>${esc(type === "file" ? whereOf(o.path) : type === "folder" ? whereOf(o.key) : o.arm.name)}</p></div>`; }).join("") : "";
+  let html = add("Projects", "project", bestOf(projects.filter(p => !p.isRoot), term, most).slice(0, 3)) + add("Folders", "folder", bestOf(folders, term, most).slice(0, 3));
+  const files = [...named, ...byPath].slice(0, 10 - hits.length); html += add("Files", "file", files);
+  if (found.length > files.length && hits.length) html += `<div class="more">+ ${count(found.length - files.length).replace("file", "more file")}, keep typing to narrow it down</div>`;
+  qlist.innerHTML = html || `<div class="more">nothing found</div>`;
+}
+function setHit(i, scroll) { if (!hits.length) return; hitAt = (i + hits.length) % hits.length;
+  qlist.querySelectorAll(".hit").forEach((el, j) => { el.classList.toggle("on", j === hitAt); if (scroll && j === hitAt) el.scrollIntoView({ block: "nearest" }); }); }
+// fly to the chosen thing, and let only that glow (focusing the box again brings all matches back)
+function goToHit(h) {
+  if (!h) return; const { type, o } = h;
+  q.blur(); qinfo.textContent = `showing ${o.name}`; hover = null; web = []; tip.style.opacity = 0; hoverProj = null; openFile(null);
+  for (const s of stars) s.match = type === "file" ? s === o : type === "folder" && s.neb === o;
+  if (type === "project") return flyToProject(o);
+  lock(null); spin = false; Object.assign(goal, { tx: o.x, ty: o.y, tz: o.z, dist: type === "file" ? 260 : clamp(o.r * 7, 260, 900) });
+  if (type === "file") { o.flare = nowS() + 0.8; openFile(o); }
+}
+function clearSearch() { q.value = ""; runSearch(); }
+q.addEventListener("input", runSearch);
+q.addEventListener("focus", () => { if (q.value.trim()) runSearch(); });
+q.addEventListener("blur", () => qlist.classList.toggle("open", false));
+q.addEventListener("keydown", e => {
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); setHit(hitAt + (e.key === "ArrowDown" ? 1 : -1), true); }
+  if (e.key === "Enter") goToHit(hits[hitAt]);
+  if (e.key === "Escape") { clearSearch(); q.blur(); }
+  e.stopPropagation();
+});
+const hitRow = e => e.target.closest(".hit");
+qlist.onpointerdown = qlist.onmousedown = e => e.preventDefault(); // keep the cursor in the box, or the list would close before the click
+qlist.onmousemove = e => { const r = hitRow(e); if (r && +r.dataset.i !== hitAt) setHit(+r.dataset.i); };
+qlist.onclick = e => { const r = hitRow(e); if (r) goToHit(hits[+r.dataset.i]); };
+
+// ═════════════════════════ mouse + keys ═════════════════════════
+let drag = null;
+function flyToProject(p) { lock(null); hoverProj = null; pickedProj = p; spin = false; Object.assign(goal, { tx: p.x, ty: p.y, tz: p.z, dist: clamp((p.a1 - p.a0) * 0.95 + 120, 260, 1500), pitch: 0.8 }); }
+cv.addEventListener("contextmenu", e => e.preventDefault());
+cv.addEventListener("pointerdown", e => { drag = { x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, pan: e.button === 2 || e.shiftKey }; cv.classList.add("dragging"); cv.setPointerCapture(e.pointerId); });
+cv.addEventListener("pointerup", e => {
+  if (drag && (e.clientX - drag.x0) ** 2 + (e.clientY - drag.y0) ** 2 < 25 && e.button === 0) { if (hoverProj) flyToProject(hoverProj); else { if (!hover) pickedProj = null; openFile(hover); } } // clicking empty sky lets go of the project // a click, not a drag
+  drag = null; cv.classList.remove("dragging"); });
+cv.addEventListener("pointermove", e => {
+  if (drag) {
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY;
+    if (drag.pan) { if (lockId) lock(null); const s = cam.dist / E.f;
+      goal.tx -= dx * E.rx * s; goal.tz -= dx * E.rz * s;
+      goal.tx -= dy * s * Math.sin(cam.yaw); goal.tz -= dy * s * Math.cos(cam.yaw); }
+    else { goal.yaw -= dx * 0.005; goal.pitch = clamp(goal.pitch + dy * 0.004, 0.06, 1.45); cam.yaw = goal.yaw; }
+    return;
+  }
+  let best = null, bd = 12 * 12;
+  for (const s of stars) { if (!s.vis) continue; const d = (s.sx - e.clientX) ** 2 + (s.sy - e.clientY) ** 2; if (d < bd) { bd = d; best = s; } }
+  const over = S.labels && labelHits.find(b => e.clientX >= b.x0 && e.clientX <= b.x1 && e.clientY >= b.y0 && e.clientY <= b.y1);
+  hoverProj = over ? over.p : null; if (over) best = null; cv.style.cursor = over ? "pointer" : "";
+  if (best !== hover) { hover = best; hoverSince = nowS(); web = best ? webFor(best) : []; }
+  tip.style.opacity = best ? 1 : 0;
+  if (best) { const parts = best.path.split("/"); tip.innerHTML = `<b>${esc(best.name)}</b><br><span>${esc(parts.slice(0, -1).join(" / "))}</span><br>${best.bytes !== null ? `<span>${fmtBytes(best.bytes)} · changed ${fmtAgo(best.mtime)}</span><br>` : ""}<span style="color:var(--red)">${web.length} RELATED</span>`; }
+});
+cv.addEventListener("wheel", e => { e.preventDefault(); goal.dist = clamp(goal.dist * Math.exp(e.deltaY * 0.0012), 60, RMAX * 4); }, { passive: false });
+// ═════════════════════════ click a star: file panel ═════════════════════════
+const fileEl = document.getElementById("file"), fileBody = document.getElementById("fileBody"), fileHist = document.getElementById("fileHist");
+let fileStar = null;
+const absOf = rel => { for (const [l, a] of ROOTS) if (rel.startsWith(l + "/")) return a + rel.slice(l.length); return rel; };
+function openFile(s) {
+  fileStar = s; fileEl.classList.toggle("open", !!s); if (!s) return;
+  const parts = s.path.split("/");
+  fileBody.innerHTML = `<b>${esc(s.name)}</b><br><span>${esc(parts.slice(0, -1).join(" / "))}</span><br>` +
+    (s.bytes !== null ? `<small>${fmtBytes(s.bytes)} · changed ${fmtAgo(s.mtime)}</small>` : "");
+  fileHist.innerHTML = LIVE ? `<div><span>Claude activity</span></div><div><span>loading…</span></div>` : "";
+  if (!LIVE) return;
+  fetch("/history?path=" + encodeURIComponent(s.path)).then(r => r.json()).then(h => {
+    if (fileStar !== s) return;
+    const rows = h.events.map(e => { const edit = /^(Edit|Write|MultiEdit|NotebookEdit)$/.test(e.tool);
+      return `<div><i class="${edit ? "e" : ""}">${edit ? "edit" : "read"}</i><span>${esc(e.agent || e.session)}</span><span>${fmtAgoS(e.ts)}</span></div>`; });
+    fileHist.innerHTML = `<div><span>Claude activity</span><span>${rows.length ? "newest first" : ""}</span></div>` + (rows.join("") || `<div><span>nothing logged for this file yet</span></div>`);
+  }).catch(() => { fileHist.innerHTML = `<div><span>history unavailable</span></div>`; });
+}
+const fmtAgoS = ts => { const d = Date.now() / 1000 - ts; return d < 90 ? "just now" : d < 5400 ? Math.round(d / 60) + " min ago" : d < 129600 ? Math.round(d / 3600) + " h ago" : Math.round(d / 86400) + " days ago"; };
+function fileAct(how) { if (!fileStar) return;
+  if (how === "copy") { navigator.clipboard && navigator.clipboard.writeText(absOf(fileStar.path)); return; }
+  if (!LIVE) return;
+  fetch("/open", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path: fileStar.path, how }) }); }
+document.getElementById("fReveal").textContent = { darwin: "Finder", win32: "Explorer" }[G.platform] || "Folder";
+document.getElementById("fOpen").onclick = () => fileAct("edit");
+document.getElementById("fReveal").onclick = () => fileAct("reveal");
+document.getElementById("fCopy").onclick = () => fileAct("copy");
+document.getElementById("fileClose").onclick = () => openFile(null);
+addEventListener("keydown", e => {
+  if (e.target === q || (e.target && e.target.tagName === "INPUT")) return;
+  if (e.key === "/") { e.preventDefault(); q.focus(); }
+  else if (e.key === "l") lockBtn.click();
+  else if (e.key === "Tab") { e.preventDefault(); const ids = [...agents.keys()]; if (ids.length) lock(ids[(ids.indexOf(lockId) + 1) % ids.length]); }
+  else if (e.key === "0") { lock(null); Object.assign(goal, overview()); spin = true; }
+  else if (e.key === "r") spin = !spin;
+  else if (e.key === "s") toggleSettings();
+  else if (e.key === "Escape") { openFile(null); pickedProj = null; clearSearch(); }
+});
+addEventListener("resize", resize);
+
+resize(); setupCamera(); renderPanel();
+requestAnimationFrame(frame);
+if (!LIVE) demo();
+else { // follow the hook log through serve.py; the browser reconnects by itself if the server restarts
+  const es = new EventSource("/events");
+  es.onopen = () => { liveState = "live"; };
+  es.onerror = () => { liveState = "offline"; };
+  es.onmessage = m => { try { onEvent(JSON.parse(m.data)); } catch (err) { console.warn("galaxy: bad event", err); } };
+}
+</script>
+</body>
+</html>

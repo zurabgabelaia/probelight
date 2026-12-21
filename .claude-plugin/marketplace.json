@@ -1,0 +1,14 @@
+{
+  "name": "probelight",
+  "description": "Probelight: watch Claude Code work, live, as a 3D galaxy.",
+  "owner": {
+    "name": "Zurab Gabelaia"
+  },
+  "plugins": [
+    {
+      "name": "probelight",
+      "source": "./",
+      "description": "Watch Claude Code work, live, as a 3D galaxy."
+    }
+  ]
+}
